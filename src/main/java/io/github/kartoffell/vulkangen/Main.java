@@ -1,7 +1,9 @@
 package io.github.kartoffell.vulkangen;
 
 import antlr.CLexerBase;
+import io.github.kartoffell.NameableWritable;
 import io.github.kartoffell.WhitespacedPrintWriter;
+import io.github.kartoffell.objs.ClassFile;
 import io.github.kartoffell.objs.JavaClass;
 import org.apache.commons.cli.*;
 import org.jspecify.annotations.Nullable;
@@ -16,9 +18,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.*;
 
 public class Main extends io.github.kartoffell.Main {
 
@@ -26,6 +26,16 @@ public class Main extends io.github.kartoffell.Main {
     public String LWJGL_JAR = "https://build.lwjgl.org/release/latest/bin/lwjgl/lwjgl.jar";
 
     public static String LIBRARY_NAME = "KLVulkan";
+
+    public static String copyright = String.format("""
+            Copyright %s %s
+            
+            Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+            
+            The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+            
+            THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""",
+            Calendar.getInstance().get(Calendar.YEAR), "Kareem Athamneh");
 
 //    public Extractor extractor = new Extractor();
 
@@ -153,6 +163,7 @@ public class Main extends io.github.kartoffell.Main {
             var p = f.getBody().getPacket()+".*";
             if(!packages.contains(p))
                 packages.add(p);
+            f.setCopyright(copyright);
         }
         packages.add("java.lang.foreign.*");
         packages.add("java.lang.invoke.*");

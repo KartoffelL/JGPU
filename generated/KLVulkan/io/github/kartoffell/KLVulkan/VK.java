@@ -66,6 +66,25 @@ public class VK {
         });
     }
 
+    public static int instanceVersion(VK10.VkInstance instance) {
+        return switch (instance) {
+            case VK14.VkInstance _ -> (1 << 22) | (4 << 12);
+            case VK13.VkInstance _ -> (1 << 22) | (3 << 12);
+            case VK12.VkInstance _ -> (1 << 22) | (2 << 12);
+            case VK11.VkInstance _ -> (1 << 22) | (1 << 12);
+            case VK10.VkInstance _ -> (1 << 22) | (0);
+        };
+    }
+    public static int deviceVersion(VK10.VkDevice device) {
+        return switch (device) {
+            case VK14.VkDevice _ -> (1 << 22) | (4 << 12);
+            case VK13.VkDevice _ -> (1 << 22) | (3 << 12);
+            case VK12.VkDevice _ -> (1 << 22) | (2 << 12);
+            case VK11.VkDevice _ -> (1 << 22) | (1 << 12);
+            case VK10.VkDevice _ -> (1 << 22) | (0);
+        };
+    }
+
     public static int VK_MAKE_API_VERSION(int variant, int major, int minor, int patch) {
         return (variant << 29) | (major << 22) | (minor << 12) | patch;
     }

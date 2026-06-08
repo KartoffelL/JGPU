@@ -23,6 +23,7 @@ public class JavaClass<T extends NameableWritable<?>> implements Writable<List<S
 
     private final T body;
     List<String> imports = new ArrayList<>();
+    String copyright = null;
 
     public JavaClass(T body) {
         this.body = body;
@@ -51,6 +52,8 @@ public class JavaClass<T extends NameableWritable<?>> implements Writable<List<S
         for(var i : imports) {
             writer.println("import " + i + ";");
         }
+        if(copyright != null)
+            writer.printMultiline(copyright, "// ");
         body.write(writer, null);
     }
 
@@ -65,5 +68,14 @@ public class JavaClass<T extends NameableWritable<?>> implements Writable<List<S
     @Override
     public String toString() {
         return body.toString();
+    }
+
+    public JavaClass<T> setCopyright(String copyright) {
+        this.copyright = copyright;
+        return this;
+    }
+
+    public String getCopyright() {
+        return copyright;
     }
 }
