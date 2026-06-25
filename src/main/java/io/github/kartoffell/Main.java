@@ -8,23 +8,38 @@ import io.github.kartoffell.objs.JavaClass;
 import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.*;
 import org.apache.commons.cli.*;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 
 import javax.annotation.processing.Generated;
+import javax.swing.*;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
 import java.io.*;
 import java.lang.annotation.*;
 import java.net.Socket;
 import java.net.SocketImplFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.Provider;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.regex.Pattern;
@@ -42,6 +57,9 @@ public class Main {
     public String libName;
     public String output = "output.jar";
     public String output_sources = "output-sources.jar";
+    public String output_javadoc = "output-javadoc.jar";
+    public String output_pom = "output.pom";
+    public String inputPomData = null;
     public Extractor extractor = new Extractor();
 
 
@@ -73,6 +91,22 @@ public class Main {
                     .longOpt("soutput")
                     .argName("Source output")
                     .desc("The output file (for source)")
+                    .hasArg(true)
+                    .numberOfArgs(1)
+                    .required(false)
+                    .build();
+            Option outputjavadoc = Option.builder("jo")
+                    .longOpt("joutput")
+                    .argName("Javadoc output")
+                    .desc("The output file (for javadoc)")
+                    .hasArg(true)
+                    .numberOfArgs(1)
+                    .required(false)
+                    .build();
+            Option inputPom = Option.builder("pom")
+                    .longOpt("pom")
+                    .argName("Pom File input")
+                    .desc("The POM file of this project")
                     .hasArg(true)
                     .numberOfArgs(1)
                     .required(false)
@@ -122,6 +156,8 @@ public class Main {
             options.addOption(inputOption)
                     .addOption(outputOption)
                     .addOption(soutputOption)
+                    .addOption(outputjavadoc)
+                    .addOption(inputPom)
                     .addOption(prefixOption)
                     .addOption(libNameOption)
                     .addOption(noOption)
@@ -149,6 +185,10 @@ public class Main {
             }
             if (commandLine.hasOption(soutputOption))
                 output_sources = commandLine.getOptionValue(soutputOption);
+            if (commandLine.hasOption(outputjavadoc))
+                output_javadoc = commandLine.getOptionValue(outputjavadoc);
+            if(commandLine.hasOption(inputPom))
+                inputPomData = Files.readString(Path.of(commandLine.getOptionValue(inputPom)));
             if (commandLine.hasOption(prefixOption))
                 preFix = commandLine.getOptionValue(prefixOption);
             if(commandLine.hasOption(winPath))
@@ -318,7 +358,7 @@ public class Main {
                 "-d", outDir.toString(), // output dir
                 "-g"                    // debug info (good for sources)
         ));
-        options.addAll(Arrays.asList("-classpath",String.join(";", classpaths.stream().map(Path::toString).toList())));
+        options.addAll(Arrays.asList("-classpath", String.join(";", classpaths.stream().map(Path::toString).toList())));
         IO.println("Compiling via options: " + options);
         boolean success = compiler.getTask(
                 null,
@@ -333,6 +373,35 @@ public class Main {
 
         if (!success) {
             throw new RuntimeException("Compilation failed");
+        }
+    }
+
+    protected void generateJavaDoc(Path srcDir, Path outDir, String base, List<Path> classpaths) throws IOException {
+        Process process = new ProcessBuilder()
+                .command(
+                        System.getProperty("java.home") + "/bin/javadoc",
+                        "-d", outDir.toString(),
+                        "-sourcepath", srcDir.toString(),
+                        "-classpath", String.join(";", classpaths.stream().map(Path::toString).toList()),
+                        "-tag", "apiNote:a:API Note:",
+                        "-tag", "implSpec:a:Implementation Requirements:",
+                        "-tag", "implNote:a:Implementation Note:",
+                        "-subpackages", base
+                )
+//                .inheritIO()
+                .start();
+        try {
+            final var input = process.getInputStream();
+            final var error = process.getErrorStream();
+            while(!process.waitFor(Duration.ofMillis(1000))) {
+                IO.println("Waiting for process " + process);
+                if(input.available() > 0)
+                    System.out.writeBytes(input.readNBytes(input.available()));
+                if(error.available() > 0)
+                    System.err.writeBytes(error.readNBytes(error.available()));
+            }
+        } catch (InterruptedException e) {
+            throw new IOException(e);
         }
     }
 
@@ -365,6 +434,73 @@ public class Main {
             });
         }
     }
+    public static void createSign(String...files) throws IOException {
+//        JPanel panel = new JPanel();
+//        JLabel label = new JLabel("Enter the gpg passphrase:");
+//        JPasswordField pass = new JPasswordField(10);
+//        panel.add(label);
+//        panel.add(pass);
+//        String[] options = new String[]{"OK", "Cancel"};
+//        int option = JOptionPane.showOptionDialog(null, panel, "Gpg Passphrase Input",
+//                JOptionPane.NO_OPTION, JOptionPane.PLAIN_MESSAGE,
+//                null, options, options[0]);
+        List<Process> prc = new ArrayList<>();
+        for(var file : files) {
+            final var command = new ArrayList<String>();
+            command.add("gpg");
+//            if(option == 0) {
+//                command.add("--passphrase");
+//                command.add(new String(pass.getPassword()));
+//            }
+            command.add("--batch");
+            command.add("--yes");
+            command.add("-ab");
+            command.add(file);
+            prc.add(new ProcessBuilder()
+                    .command(command)
+                    .inheritIO()
+                    .start());
+        }
+        try {
+            while(!prc.isEmpty()) {
+                for (var process : prc) {
+                    final var input = process.getInputStream();
+                    final var error = process.getErrorStream();
+                    if (!process.waitFor(Duration.ofMillis(1000))) {
+                        IO.println("Waiting for process " + process);
+                        if (input.available() > 0)
+                            System.out.writeBytes(input.readNBytes(input.available()));
+                        if (error.available() > 0)
+                            System.err.writeBytes(error.readNBytes(error.available()));
+                    }
+                }
+                prc.removeIf(Predicate.not(Process::isAlive));
+            }
+        } catch (InterruptedException e) {
+            throw new IOException(e);
+        }
+    }
+    public static void createCheckSums(File file, String algo) {
+        try {
+            MessageDigest md = MessageDigest.getInstance(algo);
+            final var digest = md.digest(Files.readAllBytes(file.toPath()));
+            final var nw = new File(file.getAbsolutePath()+"."+algo.toLowerCase());
+            nw.createNewFile();
+            Files.write(nw.toPath(), bytesToHex(digest).getBytes());
+        } catch (NoSuchAlgorithmException | IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+    private static final char[] HEX_ARRAY = "0123456789ABCDEF".toCharArray();
+    public static String bytesToHex(byte[] bytes) {
+        char[] hexChars = new char[bytes.length * 2];
+        for (int j = 0; j < bytes.length; j++) {
+            int v = bytes[j] & 0xFF;
+            hexChars[j * 2] = HEX_ARRAY[v >>> 4];
+            hexChars[j * 2 + 1] = HEX_ARRAY[v & 0x0F];
+        }
+        return new String(hexChars);
+    }
 
 
     public static boolean isFilePartOf(String path) {
@@ -372,6 +508,7 @@ public class Main {
             return true;
         return path.startsWith(".\\\\");
     }
+
 
 
 

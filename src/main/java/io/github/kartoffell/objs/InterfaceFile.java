@@ -291,8 +291,9 @@ public class InterfaceFile extends Documented implements NameableWritable<Object
     protected List<NameableWritable<?>> subClasses = new ArrayList<>();
 
     public InterfaceFile(String packet, String name) {
-        if(packet.startsWith(".")||packet.endsWith("."))
-            throw new IllegalStateException("Illegal package name! " + packet + " of " + name);
+        if(packet != null)
+            if(packet.startsWith(".")||packet.endsWith("."))
+                throw new IllegalStateException("Illegal package name! " + packet + " of " + name);
         this.packet = packet;
         this.name = name;
     }
@@ -352,6 +353,12 @@ public class InterfaceFile extends Documented implements NameableWritable<Object
             if(r != null)
                 return r;
         }
+        return null;
+    }
+    public ClassFile.FIELD getField(final String name) {
+        for(var d : fields)
+            if(d.getName().equals(name))
+                return d;
         return null;
     }
     public List<NameableWritable<?>> getSubClasses() {

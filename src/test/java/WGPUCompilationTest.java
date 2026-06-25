@@ -1,6 +1,7 @@
 import io.github.kartoffell.Main;
-import io.github.kartoffell.vulkangen.VkXML;
 import org.junit.jupiter.api.Test;
+
+import java.io.File;
 
 public class WGPUCompilationTest {
 
@@ -33,15 +34,11 @@ public class WGPUCompilationTest {
     @Test
     void testVulkanVulkan() throws Exception {
         IO.println("Running VulkanVulkan test...");
-        (new io.github.kartoffell.vulkangen.Main()).main(new String[] { "-o", "generatedlibs/vulkan.jar"});
+        (new io.github.kartoffell.vulkangen.Main()).main(new String[] { "-o", "generatedlibs/io/github/kartoffell/klvulkan/0.1.0/klvulkan-0.1.0.jar", "-pom", "src/test/resources/klvulkan.pom"});
 //        VK13.vkCreateInstance();
+//        IO.println(System.getenv("PATH"));
     }
 
 
-    @Test
-    void testVulkan() throws Exception {
-        IO.println("Running Vulkan test...");
-        (new Main()).main(new String[] {"-i", "src/test/resources/vulkan/vulkan.h", "-l", "Vulkan", "-o", "generatedlibs/vulkan.jar", "-wp", '"'+winPath+'"'});
-    }
 
 }

@@ -16,11 +16,15 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.io.*;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
 public class Main extends io.github.kartoffell.Main {
+
+    public static boolean pack = true;
+    public static boolean generateJavaDoc = false;
 
     public String LWJGL_VULKAN_JAR = "https://build.lwjgl.org/release/latest/bin/lwjgl-vulkan/lwjgl-vulkan.jar";
     public String LWJGL_JAR = "https://build.lwjgl.org/release/latest/bin/lwjgl/lwjgl.jar";
@@ -64,6 +68,22 @@ public class Main extends io.github.kartoffell.Main {
                     .numberOfArgs(1)
                     .required(false)
                     .build();
+            Option outputjavadoc = Option.builder("jo")
+                    .longOpt("joutput")
+                    .argName("Javadoc output")
+                    .desc("The output file (for javadoc)")
+                    .hasArg(true)
+                    .numberOfArgs(1)
+                    .required(false)
+                    .build();
+            Option inputPom = Option.builder("pom")
+                    .longOpt("pom")
+                    .argName("Pom File input")
+                    .desc("The POM file of this project")
+                    .hasArg(true)
+                    .numberOfArgs(1)
+                    .required(false)
+                    .build();
 
             Option specURL = Option.builder("surl")
                     .longOpt("specurl")
@@ -85,6 +105,8 @@ public class Main extends io.github.kartoffell.Main {
             options.addOption(outputOption)
                     .addOption(soutputOption)
                     .addOption(vulkURL)
+                    .addOption(outputjavadoc)
+                    .addOption(inputPom)
                     .addOption(specURL);
             CommandLineParser commandLineParser = new DefaultParser();
 
@@ -103,10 +125,16 @@ public class Main extends io.github.kartoffell.Main {
                     suffix = ".jar";
                 }
                 output = s;
+                output_pom = name + ".pom";
                 output_sources = name + "-sources" + suffix;
+                output_javadoc = name + "-javadoc" + suffix;
             }
             if (commandLine.hasOption(soutputOption))
                 output_sources = commandLine.getOptionValue(soutputOption);
+            if (commandLine.hasOption(outputjavadoc))
+                output_javadoc = commandLine.getOptionValue(outputjavadoc);
+            if(commandLine.hasOption(inputPom))
+                inputPomData = Files.readString(Path.of(commandLine.getOptionValue(inputPom)));
             if(commandLine.hasOption(specURL))
                 io.github.kartoffell.vulkangen.VkXML.VULKAN_API_SPEC = commandLine.getOptionValue(specURL);
             if(commandLine.hasOption(vulkURL))
@@ -158,7 +186,7 @@ public class Main extends io.github.kartoffell.Main {
         Extractor3.extract(xml.getRegistry(), files);
         IO.println("Generated " + files.size() + " files!");
         List<String> packages = new ArrayList<>();
-        packages.add(Main.sharedPacket+"."+LIBRARY_NAME+".*");
+        packages.add(Main.sharedPacket+"."+LIBRARY_NAME.toLowerCase()+".*");
         for(var f : files) {
             var p = f.getBody().getPacket()+".*";
             if(!packages.contains(p))
@@ -198,21 +226,51 @@ public class Main extends io.github.kartoffell.Main {
             IO.println("compiling...");
             Path srcDir = new File("generated/"+libName).getAbsoluteFile().toPath();   // input sources
             Path outDir = new File("generated-out/"+libName).getAbsoluteFile().toPath();   // compiled classes
+            Path javadocDir = new File("generated-javadoc/"+libName).getAbsoluteFile().toPath();   // compiled classes
 
             Files.createDirectories(outDir);
+            Files.createDirectories(javadocDir);
 
-            // 1. Compile
+
             try {
-                compileAll(srcDir, outDir, List.of(VULK.toPath(), VULK2.toPath(), Path.of(Nullable.class.getProtectionDomain().getCodeSource().getLocation().toURI())));
+                final var classPath = List.of(VULK.toPath(), VULK2.toPath(), Path.of(Nullable.class.getProtectionDomain().getCodeSource().getLocation().toURI()));
+                // 1. Compile
+                compileAll(srcDir, outDir, classPath);
+                IO.println("Compiled!");
+                //Javadoc generation
+                if(pack && generateJavaDoc) {
+                    generateJavaDoc(srcDir, javadocDir, "io", classPath);
+                    IO.println("Generated Javadoc");
+                }
             } catch (URISyntaxException e) {
                 throw new RuntimeException(e);
             }
-            IO.println("compiled!");
-            // 2. Create class JAR
-            createJar(output, outDir);
+            if(pack) {
+                // 2. Create class JAR
+                createJar(output, outDir);
 
-            // 3. Create sources JAR
-            createJar(output_sources, srcDir);
+                // 3. Create sources JAR
+                createJar(output_sources, srcDir);
+
+                createJar(output_javadoc, javadocDir);
+
+                new File(output_pom).createNewFile();
+                Files.writeString(Path.of(output_pom), inputPomData);
+
+                createCheckSums(new File(output), "MD5");
+                createCheckSums(new File(output), "SHA1");
+
+                createCheckSums(new File(output_sources), "MD5");
+                createCheckSums(new File(output_sources), "SHA1");
+
+                createCheckSums(new File(output_javadoc), "MD5");
+                createCheckSums(new File(output_javadoc), "SHA1");
+
+                createCheckSums(new File(output_pom), "MD5");
+                createCheckSums(new File(output_pom), "SHA1");
+
+                createSign(output, output_sources, output_javadoc, output_pom);
+            }
 
         }
         IO.println("finished!");

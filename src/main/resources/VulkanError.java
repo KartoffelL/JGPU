@@ -1,5 +1,8 @@
-package io.github.kartoffell.KLVulkan;
+package io.github.kartoffell.klvulkan;
 
+/**
+ * Represents any kind of Vulkan Error.
+ */
 public class VulkanError extends RuntimeException {
 
     final int value;
@@ -11,5 +14,12 @@ public class VulkanError extends RuntimeException {
     public VulkanError(int value) {
         super();
         this.value = value;
+    }
+
+    /**
+     * {@return the vulkan error code}
+     */
+    public int getValue() {
+        return value;
     }
 }

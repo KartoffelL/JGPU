@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>io.github.kartoffell</groupId>
+    <artifactId>klvulkan</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <name>KLVulkan</name>
+    <description>Generated Vulkan api for java</description>
+    <url>https://github.com/KartoffelL/KLVulkan</url>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <name>Kareem Athamneh</name>
+            <email>k.athamneh@web.de</email>
+            <url>https://github.com/KartoffelL</url>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:git://github.com/KartoffelL/KLVulkan.git</connection>
+        <developerConnection>scm:git:ssh://github.com:KartoffelL/KLVulkan.git</developerConnection>
+        <url>https://github.com/KartoffelL/KLVulkan/tree/main</url>
+    </scm>
+
+
+</project>

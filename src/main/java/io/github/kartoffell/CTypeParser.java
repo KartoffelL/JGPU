@@ -89,6 +89,8 @@ public class CTypeParser {
             baseConst = true;
             i++;
         }
+        if(tokens.get(i).equals("struct")) //Ignore struct
+            i++;
 
         // base type
         if (i >= tokens.size())
@@ -106,6 +108,8 @@ public class CTypeParser {
                 ptrConst = true;
                 i++;
             }
+            if(tokens.get(i).equals("struct")) //Ignore struct
+                i++;
 
             current = new Pointer(current, ptrConst);
         }

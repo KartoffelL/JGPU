@@ -1,6 +1,8 @@
 package io.github.kartoffell.vulkangen;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.vulkan.EXTDepthClampZeroOne;
 import org.w3c.dom.Element;
 import org.xml.sax.SAXException;
 
@@ -15,6 +17,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.*;
 import java.util.function.BiConsumer;
+import java.util.function.BinaryOperator;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class VkXML extends Tools{
@@ -60,6 +65,7 @@ public class VkXML extends Tools{
         public Map<String, Format> formats;
         public Map<apiName, Command> commands;
         public Map<String, Type> types;
+        public Map<String, FeatureSetElement> looseEnums;
         public Map<String, Enum<?>> enums;
         public Map<String, Enums> enumSets;
         public Map<String, SpirVCapability> spirVCapabilies;
@@ -91,7 +97,11 @@ public class VkXML extends Tools{
 
     }
 
-    public interface resolvable<T> {
+    public interface nameable {
+        String name();
+    }
+
+    public interface resolvable<T extends nameable> extends nameable{
         T resolve(FeatureSet set);
     }
 
@@ -120,8 +130,11 @@ public class VkXML extends Tools{
             public CommandImpl resolve(FeatureSet set) {
                 final var key = new FeatureSet.Key(dest, Type.class);
                 if(set.elements.containsKey(key))
-                    throw new IllegalStateException(String.format("Alias %s could not resolve %s!", name, dest));
-                return ((Command)set.elements.get(key).get(set.registry, set.api)).resolve(set);
+                    return ((Command)set.elements.get(key).get(set.registry, set.api)).resolve(set);
+                final var nam = new apiName(dest, set.api);
+                if(set.registry.commands.containsKey(nam))
+                    return set.registry.commands.get(nam).resolve(set);
+                throw new IllegalStateException(String.format("Alias %s could not resolve %s!", name, dest));
             }
         }
         CommandImpl resolve(FeatureSet registry);
@@ -249,8 +262,12 @@ public class VkXML extends Tools{
             @Override
             public Type resolve(FeatureSet set) {
                 final var key = new FeatureSet.Key(dest, Type.class);
-                if(!set.containsElement(key))
+                if(!set.containsElement(key)) {
+                    final var a = set.registry.types.get(dest);
+                    if(a != null)
+                        return a;
                     throw new IllegalStateException(String.format("Alias %s could not resolve %s!", name, dest));
+                }
                 return ((Type)set.getElement(key).get(set.registry, set.api)).resolve(set);
             }
 
@@ -269,9 +286,12 @@ public class VkXML extends Tools{
         String type();
         @Override
         default String resolveType(FeatureSet set) {
-            if(set.get(type()) instanceof Type t)
+            final var tt = type();
+            if(set.get(tt) instanceof Type t)
                 return t.resolveType(set);
-            return type();
+            if(set.registry.types.get(tt) instanceof Type t) //Look also globally
+                return t.resolveType(set);
+            return tt;
         }
     }
 
@@ -315,6 +335,8 @@ public class VkXML extends Tools{
                 this.name = name;
                 this.type = type;
                 this.api = api;
+                if(dest.equalsIgnoreCase(name))
+                    throw new IllegalStateException();
             }
 
             @Override
@@ -341,17 +363,32 @@ public class VkXML extends Tools{
             @SuppressWarnings("unchecked")
             public Enum<Object> resolve(FeatureSet set) { //May be either located in an enum set or as a lone extend enum
                 final var ky = new FeatureSet.Key(dest, Enum.class);
-                final var st = new FeatureSet.Key(destEnum, Type.class);
+//                final var st = new FeatureSet.Key(destEnum, Type.class);
                 var a = set.getElement(ky);
-                var b = set.getElement(st);
-                if(a == null && b == null)
-                    throw new IllegalStateException(String.format("Could not find destination enum for alias %s->(%s)%s", name, destEnum, dest));
-                if(a != null)
-                    return (Enum<Object>) a.get(set.registry, set.api);
-                var add = set.registry.enumSets.get(destEnum).values;
-                if(!add.containsKey(dest))
-                    throw new IllegalStateException(String.format("Could not find destination enum for alias %s->(%s)%s", name, destEnum, dest));
-                return (Enum<Object>) add.get(dest);
+//                var b = set.getElement(st);
+                var c = set.registry.looseEnums.get(dest); //Last option; Sometimes, references to non-dependencies are made
+                var d = set.registry.enumSets.get("API Constants").values.get(dest); //Vulkan hardcoded constants - not an enumerated type, part of the header boilerplate
+//                if(name.equalsIgnoreCase("VK_LUID_SIZE_KHR")) {
+//                    IO.println(name);
+//                    IO.println("TETETETEA " + dest + " " + a + " " + c + " " + ky);
+//                    final var dte = (Enum<Object>) a.get(set.registry, set.api);
+//                    IO.println(dte);
+//                }
+                if(a != null) {
+//                    IO.println(name + " " + dest);
+                    return ((Enum<Object>) a.get(set.registry, set.api)).resolve(set);
+                }
+                if(destEnum != null) {
+                    var add = set.registry.enumSets.get(destEnum).values;
+                    if (add.containsKey(dest)) {
+                        return ((Enum<Object>) add.get(dest)).resolve(set);
+                    }
+                }
+                if(c != null)
+                    return ((Enum<Object>) c.get(set.registry, set.api)).resolve(set);
+                if(d != null)
+                    return ((Enum<Object>) d).resolve(set);
+                throw new IllegalStateException(String.format("Could not find destination enum for alias %s->(%s)%s", name, destEnum, dest));
 //                if(!set.registry.enumSets.containsKey(destEnum))
 //                    throw new IllegalStateException(String.format("Could not find destination enum set %s for alias %s->%s", destEnum, name, dest));
 ////                    throw new IllegalStateException(String.format("Alias %s could not resolve %s!", name, dest));
@@ -376,7 +413,7 @@ public class VkXML extends Tools{
         }
     }
 
-    public record enumBitmask(String name, String type, int bitpos, Enums parent, EnumSet<API> api) implements Enum<enumBitmask>  {public Enum<enumBitmask> resolve(FeatureSet set) {return this;}
+    public record enumBitmask(String name, String type, int bitpos, boolean longBits, Enums parent, EnumSet<API> api) implements Enum<enumBitmask>  {public Enum<enumBitmask> resolve(FeatureSet set) {return this;}
 
         @Override
         public int compareTo(enumBitmask o) {
@@ -384,7 +421,15 @@ public class VkXML extends Tools{
         }
     }
 
-    public record enumConstants(String name, String type, String valueType, String value, Enums parent, EnumSet<API> api) implements Enum<enumConstants>  {public Enum<enumConstants> resolve(FeatureSet set) {return this;}
+    public record enumConstants(String name, String type, String valueType, String value, Enums parent, EnumSet<API> api) implements Enum<enumConstants>  {public Enum<enumConstants> resolve(FeatureSet set) {
+//        if(name.equalsIgnoreCase("VK_LUID_SIZE"))
+//            IO.println("tetatata " + name + " " + this);
+        return this;}
+
+        public enumConstants {
+            if(value.isBlank())
+                throw new IllegalStateException("Failed to init " + name);
+        }
 
         @Override
         public int compareTo(enumConstants o) {
@@ -465,31 +510,52 @@ public class VkXML extends Tools{
 
     public static abstract class FeatureSetProvider {
         List<FeatureSetModification> modifications;
-        public List<String> depends;
+        public Dependency depends;
         public String name;
         private FeatureSet set;
+        private final List<String> originatedDependencies = new ArrayList<>(); //Dependencies included in this
+        public FeatureSetProvider(String name) {
+            this.name = name;
+            originatedDependencies.add(name);
+        }
         public FeatureSet generate(Registry registry, Map<String, FeatureSet> dependencyTree, API api) {
             if(set != null)
                 return set;
             if(dependencyTree == null)
                 dependencyTree = new HashMap<>();
 //            IO.println("Generating " + name);
+            dependencyTree.put(name, null);
             HashMap<String, FeatureSet> h = new HashMap<>();
-            for(var d : depends)
-                if(!dependencyTree.containsKey(d)) {
-                    var depn = resolveDepenency(d, registry);
-                    if(depn == null)
-                        throw new IllegalStateException("Dependency '" + d + "' not found for generating "+name+"!");
-                    h.put(d, depn.generate(registry, dependencyTree, api));
+            final var parents = new ArrayList<>(Collections.singleton(depends));
+            for(final var w : modifications)
+                if(w instanceof featureRequire r)
+                    parents.add(r.depends);
+            for(var w : parents)
+                for(var d : w) {
+                    if (!dependencyTree.containsKey(d)) {
+                        var depn = resolveDepenency(d, registry);
+                        if (depn != null) {
+                            //                        throw new IllegalStateException("Dependency '" + d + "' not found for generating " + name + "!");
+                            final var f = depn.generate(registry, dependencyTree, api);
+                            if (f == null)
+                                throw new IllegalStateException();
+                            h.put(d, f);
+                        } else {
+                            IO.println(String.format("Warning, dependency %s not resolved! (%s)", d, name));
+                        }
+                    }
                 }
-            if(dependencyTree.containsKey(name))
-                throw new IllegalStateException("Feature " + name + " depends on itself!");
+//            if(dependencyTree.containsKey(name)) //Recursive dependencies may happen (eg. two things depend on each other)
+//                throw new IllegalStateException("Feature " + name + " depends on itself!");
 
             dependencyTree.putAll(h);
             for(var d : depends) { //Fill in already generated dependencies
-                h.put(d, dependencyTree.get(d));
+                if(dependencyTree.get(d) != null) {
+                    h.put(d, dependencyTree.get(d));
+                }
             }
             FeatureSet set = new FeatureSet(h.values());
+            dependencyTree.put(name, set);
             set.feature = this;
             set.registry = registry;
             set.api = api;
@@ -499,8 +565,9 @@ public class VkXML extends Tools{
                 int bb = b instanceof featureRequire ? 1 : 0;
                 return bb-aa;
             });
-            for(var mod : modifications)
+            for(var mod : modifications) {
                 mod.apply(set, registry);
+            }
 
             set.elements.forEach((a, b)->{
                 if(set.resolvedElements.containsKey(a.name))
@@ -512,36 +579,49 @@ public class VkXML extends Tools{
                 var d = b.get(registry, api);
                 if(d instanceof resolvable<?> r)
                     d = r.resolve(set);
-                set.resolvedElements.put(a.name, d);
+                if(d == null) //It is technically concerning behaviour, but sometimes an element cannot be resolved.
+                    return;
+                set.resolvedElements.put(a.name, d); //Register under alias name
+                set.availableElements.put(a.name, d); //Register under alias name
+                set.availableElements.put(d.name(), d); //Register under real name
             });
             this.set = set;
             return set;
         }
-        public boolean hasSimpleDependencies(Registry registry) {
-            return true;
-        }
+//        public boolean hasSimpleDependencies(Registry registry) {
+//            return true;
+//        }
         protected abstract FeatureSetProvider resolveDepenency(String name, Registry registry);
 
-        private final List<String> originatedDependencies = new ArrayList<>();
         public void add(FeatureSetProvider feature) {
             this.modifications.addAll(feature.modifications);
             set = null;
-            originatedDependencies.add(feature.name);
-            originatedDependencies.addAll(feature.originatedDependencies);
-            List<String> nw = new ArrayList<>(depends);
-            nw.addAll(feature.depends);
-            nw.removeAll(originatedDependencies);
-            depends = Collections.unmodifiableList(nw);
+            originatedDependencies.addAll(feature.originatedDependencies); //Merge
+            this.depends.add(feature.depends);
+            this.depends.resolve(originatedDependencies);
+//            IO.println("ADDING " + feature.originatedDependencies + " to " + name + ", now "  + depends);
         }
         public void trySubstituteDependencies(FeatureSetProvider other) {
             if(other == this)
                 return;
-            List<String> nw = new ArrayList<>(depends);
-            boolean a = nw.removeAll(other.originatedDependencies);
-            boolean b = nw.removeAll(other.depends);
-            if(!nw.contains(other.name) && (a||b))
-                nw.add(other.name);
-            depends = Collections.unmodifiableList(nw);
+//            List<String> nw = new ArrayList<>(depends);
+//            boolean a = nw.removeAll(other.originatedDependencies);
+//            boolean b = nw.removeAll(other.depends);
+//            if(!nw.contains(other.name) && (a||b))
+//                nw.add(other.name);
+//            depends = Collections.unmodifiableList(nw);
+            final var a = new ArrayList<>(other.originatedDependencies);
+            a.add(other.name);
+            final boolean changed = this.depends.resolve(a);
+            if(changed)
+                this.depends.add(new Dependency.FeatureNode(other.name));
+        }
+        public List<Dependency> getRequireDependencies() {
+            final var d = new ArrayList<Dependency>();
+            for(final var w : modifications)
+                if(w instanceof featureRequire r)
+                    d.add(r.depends);
+            return d;
         }
         //positive when this is parent, negative otherwise, 0 if they are not related
 //        public int getParentLevel(FeatureSetProvider other, Registry reg) {
@@ -579,6 +659,10 @@ public class VkXML extends Tools{
         public String comment;
         public EnumSet<API> api;
 
+        public Feature(String name) {
+            super(name);
+        }
+
         @Override
         protected FeatureSetProvider resolveDepenency(String name, Registry registry) {
             return registry.features.get(name);
@@ -597,7 +681,13 @@ public class VkXML extends Tools{
         boolean noFeatures;
         String deprecatedBy;
         String platform;
+        String promotedTo;
         public EnumSet<API> api;
+
+        public Extension(String name) {
+            super(name);
+        }
+
         @Override
         protected FeatureSetProvider resolveDepenency(String name, Registry registry) {
             if(registry.features.containsKey(name))
@@ -605,16 +695,16 @@ public class VkXML extends Tools{
             return registry.extensions.get(name);
         }
 
-        @Override
-        public boolean hasSimpleDependencies(Registry registry) {
-            for (String depend : depends) {
-                if(depend.contains("(")||depend.contains(","))
-                    return false;
-                if(!resolveDepenency(depend, registry).hasSimpleDependencies(registry))
-                    return false;
-            }
-            return true;
-        }
+//        @Override
+//        public boolean hasSimpleDependencies(Registry registry) {
+//            for (String depend : depends) {
+//                if(depend.contains("(")||depend.contains(","))
+//                    return false;
+//                if(!resolveDepenency(depend, registry).hasSimpleDependencies(registry))
+//                    return false;
+//            }
+//            return true;
+//        }
     }
 
 
@@ -626,6 +716,8 @@ public class VkXML extends Tools{
         Collection<FeatureSet> parents;
         Feature head;
         public FeatureSet(Collection<FeatureSet> parents) {
+            if(parents == null)
+                throw new IllegalStateException();
             this.parents = parents;
             if(hasParent(this))
                 throw new IllegalStateException("FeatureSet parents itself!! ");
@@ -642,6 +734,7 @@ public class VkXML extends Tools{
         public record Key(String name, Class<?> clazz) {}
         Map<Key, FeatureSetElement> elements = new HashMap<>();
         Map<String, Object> resolvedElements = new HashMap<>();
+        Map<String, Object> availableElements = new HashMap<>();
         HashMap<String, String> deprecations = new HashMap<>();
 
         FeatureSet getOrigin(String element) {
@@ -690,8 +783,8 @@ public class VkXML extends Tools{
             return null;
         }
         public Object get(String name) {
-            if(resolvedElements.containsKey(name))
-                return resolvedElements.get(name);
+            if(availableElements.containsKey(name))
+                return availableElements.get(name);
             return getPrevious(name);
         }
         public void forEach(BiConsumer<String, Object> consumer) {
@@ -753,8 +846,8 @@ public class VkXML extends Tools{
         }
     }
 
-    public interface FeatureSetElement {
-        default Object get(Registry registry, API api) {
+    public interface FeatureSetElement extends nameable{
+        default nameable get(Registry registry, API api) {
             return this;
         }
         String name();
@@ -774,7 +867,7 @@ public class VkXML extends Tools{
             }
 
             @Override
-            public abstract Object get(Registry registry, API api);
+            public abstract nameable get(Registry registry, API api);
 
             @Override
             public String name() {
@@ -783,12 +876,14 @@ public class VkXML extends Tools{
         }
         List<FeatureSetElement> enums, commands, types;
         String comment;
+        Dependency depends;
 
-        public featureRequire(List<FeatureSetElement> enums, List<FeatureSetElement> commands, List<FeatureSetElement> types, String comment) {
+        public featureRequire(List<FeatureSetElement> enums, List<FeatureSetElement> commands, List<FeatureSetElement> types, String comment, Dependency depends) {
             this.enums = enums;
             this.commands = commands;
             this.types = types;
             this.comment = comment;
+            this.depends = depends;
         }
 
         @Override
@@ -861,6 +956,244 @@ public class VkXML extends Tools{
         }
     }
 
+    public static class Dependency implements Iterable<String> {
+
+
+
+        public sealed interface Node permits FeatureNode, AndNode, OrNode {}
+
+        public record FeatureNode(String name) implements Node {
+            @Override
+            public String toString() {
+                return String.format("%s", name);
+            }
+        }
+
+        public record AndNode(List<Node> children) implements Node {
+            @Override
+            public String toString() {
+                return String.format("(%s)", children.stream().map(Object::toString).collect(Collectors.joining(" and ")));
+            }
+        }
+
+        public record OrNode(List<Node> children) implements Node {
+            @Override
+            public String toString() {
+                return String.format("(%s)", children.stream().map(Object::toString).collect(Collectors.joining(" or ")));
+            }
+        }
+
+        static Dependency parse(String s) {
+            if(s.isBlank())
+                return Dependency.empty();
+            return new Dependency(new Dependency(s).parseOr());
+        }
+
+        public static Dependency empty() {
+            return new Dependency((Node) null);
+        }
+
+        private final String s;
+        private int pos;
+
+        private @Nullable Node node;
+
+        private Dependency(String input) { //eg (VK_KHR_spirv_1_4,VK_VERSION_1_2)+VK_KHR_acceleration_structure
+            this.s = input;
+        }
+
+        private Dependency(Node node) { //eg (VK_KHR_spirv_1_4,VK_VERSION_1_2)+VK_KHR_acceleration_structure
+            this.node = node;
+            this.s = null;
+        }
+
+        public boolean isEmpty() {
+            return node == null;
+        }
+
+        public String collapse() {
+            if(node instanceof FeatureNode(String name))
+                return name;
+            throw new IllegalStateException("Dependency is not a single direct node! Got " + toString());
+        }
+        public @NonNull APIVERSION getMaximumVersion() {
+            if(node == null)
+                return APIVERSION.VK_VERSION_1_0;
+            return getMaximumVersion_(node);
+        }
+        private @NonNull APIVERSION getMaximumVersion_(Node node) {
+            return switch (node) {
+                case AndNode n -> n.children.stream().map(this::getMaximumVersion_)
+                        .reduce(APIVERSION.VK_VERSION_1_0, BinaryOperator.maxBy(Comparator.comparingInt(APIVERSION::ordinal)));
+                case FeatureNode n ->  n.name.startsWith("VK_VERSION_") ? APIVERSION.valueOf(n.name) : APIVERSION.VK_VERSION_1_0;
+                case OrNode n -> {
+                    final var a = n.children.stream().map(this::getMaximumVersion_).toList();
+//                    if(a.isEmpty())
+//                        yield APIVERSION.VK_VERSION_1_0;
+                    yield a.stream().reduce(APIVERSION.VK_VERSION_1_0, BinaryOperator.maxBy(Comparator.comparingInt(APIVERSION::ordinal)));
+                }
+            };
+        }
+        public @NonNull APIVERSION getMinimumVersion() {
+            if(node == null)
+                return APIVERSION.VK_VERSION_1_0;
+            return getMinimumVersion_(node);
+        }
+        private @NonNull APIVERSION getMinimumVersion_(Node node) {
+            return switch (node) {
+                case AndNode n -> n.children.stream().map(this::getMinimumVersion_)
+                        .reduce(APIVERSION.VK_VERSION_1_0, BinaryOperator.maxBy(Comparator.comparingInt(APIVERSION::ordinal)));
+                case FeatureNode n ->  n.name.startsWith("VK_VERSION_") ? APIVERSION.valueOf(n.name) : APIVERSION.VK_VERSION_1_0;
+                case OrNode n -> {
+                    final var a = n.children.stream().map(this::getMinimumVersion_).toList();
+                    if(a.isEmpty())
+                        yield APIVERSION.VK_VERSION_1_0;
+                    yield a.stream().reduce(APIVERSION.LATEST, BinaryOperator.minBy(Comparator.comparingInt(APIVERSION::ordinal)));
+                }
+            };
+        }
+
+        public void toList(List<String> consumer) {
+            if(node == null)
+                return;
+            forEach_(consumer, node);
+        }
+        private void forEach_(List<String> consumer, Node node) {
+            switch (node) {
+                case AndNode n -> n.children.forEach((nn)->forEach_(consumer, nn));
+                case FeatureNode n -> consumer.add(n.name);
+                case OrNode n -> n.children.forEach((nn)->forEach_(consumer, nn));
+            };
+        }
+
+        @Override
+        public Iterator<String> iterator() {
+            final var nodeList = new ArrayList<String>();
+            toList(nodeList);
+            return nodeList.iterator();
+        }
+
+        public boolean resolve(Collection<String> trueDependencies) {
+            if(node == null) //Nothing to resolve
+                return false;
+            boolean[] b = new boolean[1];
+            this.node = resolve_(trueDependencies, node, b);
+            return b[0];
+        }
+        private Node resolve_(Collection<String> trueDependencies, Node node, boolean[] b) {
+            return switch (node) {
+                case AndNode n -> {
+                    final var nw = n.children.stream().map((nn)->resolve_(trueDependencies, nn, b))
+                            .filter(Objects::nonNull).toList();
+                    if(nw.isEmpty())
+                        yield null;
+                    if(nw.size() == 1)
+                        yield nw.getFirst();
+                    yield new AndNode(nw);
+                }
+                case OrNode n -> {
+                    final var nw = n.children.stream().map((nn)->resolve_(trueDependencies, nn, b))
+                            .filter(Objects::nonNull).toList();
+                    if(nw.isEmpty())
+                        yield null;
+                    if(nw.size() == 1)
+                        yield nw.getFirst();
+                    yield new OrNode(nw);
+                }
+                case FeatureNode n -> {
+                    if(trueDependencies.contains(n.name)) {
+                        b[0] = true;
+                        yield null;
+                    }
+                    yield n;
+                }
+            };
+        }
+
+        public void add(Dependency depends) {
+            add(depends.node);
+        }
+        public void add(Node depends) {
+            final var nd = new ArrayList<Node>(2);
+            if(this.node != null)
+                nd.add(this.node);
+            if(depends != null)
+                nd.add(depends);
+            if(nd.isEmpty()) {
+            }
+            else if(nd.size() == 1)
+                this.node = nd.getFirst();
+            else
+                this.node = new AndNode(nd);
+        }
+
+        public @Nullable Node getNode() {
+            return node;
+        }
+
+        private Node parseOr() {
+            List<Node> nodes = new ArrayList<>();
+            nodes.add(parseAnd());
+
+            while (peek(',')) {
+                pos++;
+                nodes.add(parseAnd());
+            }
+
+            return nodes.size() == 1 ? nodes.get(0) : new OrNode(nodes);
+        }
+
+        private Node parseAnd() {
+            List<Node> nodes = new ArrayList<>();
+            nodes.add(parsePrimary());
+
+            while (peek('+')) {
+                pos++;
+                nodes.add(parsePrimary());
+            }
+
+            return nodes.size() == 1 ? nodes.get(0) : new AndNode(nodes);
+        }
+
+        private Node parsePrimary() {
+            if (peek('(')) {
+                pos++;
+                Node node = parseOr();
+
+                if (!peek(')'))
+                    throw new IllegalStateException("Expected ')'! "  + s);
+
+                pos++;
+                return node;
+            }
+
+            int start = pos;
+
+            while (pos < s.length()) {
+                char c = s.charAt(pos);
+
+                if (Character.isLetterOrDigit(c) || c == '_')
+                    pos++;
+                else
+                    break;
+            }
+
+            if (start == pos)
+                throw new IllegalStateException("Expected identifier! " + s);
+
+            return new FeatureNode(s.substring(start, pos));
+        }
+
+        private boolean peek(char c) {
+            return pos < s.length() && s.charAt(pos) == c;
+        }
+
+        @Override
+        public String toString() {
+            return node == null ? "[empty Dependency]" : String.format("[Dependency %s]", node.toString());
+        }
+    }
+
     public enum API {
         DISABLED,
         VULKAN,
@@ -868,7 +1201,18 @@ public class VkXML extends Tools{
         VULKANSC;
     }
     public static final EnumSet<API> API_ALL = EnumSet.allOf(API.class);
-
+    public enum APIVERSION {
+        VK_VERSION_1_0(10),
+        VK_VERSION_1_1(11),
+        VK_VERSION_1_2(12),
+        VK_VERSION_1_3(13),
+        VK_VERSION_1_4(14);
+        public static APIVERSION LATEST = VK_VERSION_1_4;
+        final int number;
+        APIVERSION(int n) {
+            this.number = n;
+        }
+    }
 
     public Registry getRegistry() {
         return registry;
@@ -904,7 +1248,6 @@ public class VkXML extends Tools{
 
         final var eExtensions = extractExtensions(traverse(registry, "extensions"));
 
-
         //...
         //Generating features -> tree graph of dependencies -> each node references/edits (eg deprecation) some function
         //Versions are linear
@@ -914,8 +1257,24 @@ public class VkXML extends Tools{
             eFeatures.put(feat.name, feat);
         }, "feature");
 
+        final var eLooseEnums = new HashMap<String, FeatureSetElement>();
+
+        { //There is exactly one type that may be added by an extension/feature: enums.
+            for(final var f : eFeatures.values())
+                for(final var mod : f.modifications)
+                    if(mod instanceof featureRequire require)
+                        for(final var en : require.enums)
+                            eLooseEnums.put(en.name(), en);
+            for(final var f : eExtensions.values())
+                for(final var mod : f.modifications)
+                    if(mod instanceof featureRequire require)
+                        for(final var en : require.enums)
+                            eLooseEnums.put(en.name(), en);
+        }
+
         final Registry res = new Registry();
         res.types = eTypes;
+        res.looseEnums = eLooseEnums;
         res.enums = eEnums;
         res.enumSets = eEnumSets;
         res.commands = eCommands;
@@ -935,16 +1294,16 @@ public class VkXML extends Tools{
             final var number = parseInt(requireAttr(wr, "number"));
             final var type = wr.getAttribute("type");
             //Extensions have special semantics on dependencies
-            final var depends = new ArrayList<>(List.of(wr.getAttribute("depends").split("\\+"))); //May be something more complex,like (VK_KHR_spirv_1_4,VK_VERSION_1_2)+VK_KHR_acceleration_structure
-            depends.removeIf(String::isBlank);
+            final var depends = Dependency.parse(wr.getAttribute("depends")); //May be something more complex,like (VK_KHR_spirv_1_4,VK_VERSION_1_2)+VK_KHR_acceleration_structure
             final var author = wr.getAttribute("author");
             final var contact = wr.getAttribute("contact");
             final var noFeatures = wr.hasAttribute("nofeatures") && Boolean.parseBoolean(wr.getAttribute("nofeatures"));
             final var deprecatedby = wr.getAttribute("deprecatedby");
             final var platform = wr.getAttribute("platform");
+            final var promotedTo = wr.getAttribute("promotedto");
             List<FeatureSetModification> modifications = new ArrayList<>();
             parseModifications(wr, modifications, number);
-            final Extension ext = new Extension();
+            final Extension ext = new Extension(name);
             ext.name = name;
             ext.number = number;
             ext.type = type;
@@ -955,6 +1314,7 @@ public class VkXML extends Tools{
             ext.deprecatedBy = deprecatedby;
             ext.platform = platform;
             ext.modifications = modifications;
+            ext.promotedTo = promotedTo;
             ext.api = parseAPI(wr.getAttribute("supported"));
             res.put(name, ext);
         }, "extension");
@@ -997,14 +1357,13 @@ public class VkXML extends Tools{
 
 
     protected Feature extractFeature(Element feature) {
-        final var res = new Feature();
+        final var res = new Feature(feature.getAttribute("name"));
         res.api = parseAPI(feature);
         res.internal = feature.getAttribute("apitype").equalsIgnoreCase("internal");
-        res.name = feature.getAttribute("name");
+//        res.name = feature.getAttribute("name");
         res.number = feature.getAttribute("number");
         res.comment = feature.getAttribute("comment");
-        res.depends = new ArrayList<>(List.of(feature.getAttribute("depends").split(",")));
-        res.depends.removeIf(String::isBlank);
+        res.depends = Dependency.parse(feature.getAttribute("depends"));
         res.modifications = new ArrayList<>();
 
         parseModifications(feature, res.modifications, -1);
@@ -1017,6 +1376,7 @@ public class VkXML extends Tools{
     protected void parseModifications(Element feature, List<FeatureSetModification> modifications, int extNumber) {
         forEveryChildElement(feature, (require)->{
             final var comment = require.getAttribute("comment");
+            final var depends = Dependency.parse(require.getAttribute("depends"));
             final var types = new ArrayList<FeatureSetElement>();
             final var enums = new ArrayList<FeatureSetElement>();
             final var commands = new ArrayList<FeatureSetElement>();
@@ -1025,7 +1385,7 @@ public class VkXML extends Tools{
                 types.add(new featureRequire.namedAddition(type_name) {
 
                     @Override
-                    public Object get(Registry registry, API api) {
+                    public nameable get(Registry registry, API api) {
 //                        IO.println(registry.vulkanObjects.get("VkImageBlit"));
                         if(!registry.types.containsKey(type_name))
                             throw new IllegalStateException("Type " + type_name + " not found!");
@@ -1043,7 +1403,7 @@ public class VkXML extends Tools{
                         enums.add(new featureRequire.namedAddition(type_name) {
 
                             @Override
-                            public Object get(Registry registry, API apii) {
+                            public nameable get(Registry registry, API apii) {
                                 var parent = registry.enumSets.get(type_extends);
                                 if (parent == null)
                                     throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
@@ -1053,14 +1413,15 @@ public class VkXML extends Tools{
                     } else {
                         if (type.hasAttribute("bitpos")) {
                             final var type_bitpos = parseInt(requireAttr(type, "bitpos"));
+                            final var type_longBitwidth = type.hasAttribute("bitwidth") && type.getAttribute("bitwidth").contentEquals("64");
                             enums.add(new featureRequire.namedAddition(type_name) {
 
                                 @Override
-                                public Object get(Registry registry, API apii) {
+                                public nameable get(Registry registry, API apii) {
                                     var parent = registry.enumSets.get(type_extends);
                                     if (parent == null)
                                         throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
-                                    return new enumBitmask(type_name, "bitmask", type_bitpos, parent, api);
+                                    return new enumBitmask(type_name, "bitmask", type_bitpos, type_longBitwidth, parent, api);
                                 }
                             });
                         } else {
@@ -1072,16 +1433,17 @@ public class VkXML extends Tools{
                                 final var type_offset = parseInt(requireAttr(type, "offset"));
                                 type_finalNumber = 1000000000 + (type_extnumber - 1) * 1000 + type_offset;
                             }
+                            final var type_longBitwidth = type.hasAttribute("bitwidth") && type.getAttribute("bitwidth").contentEquals("64");
                             enums.add(new featureRequire.namedAddition(type_name) {
 
                                 @Override
-                                public Object get(Registry registry, API apii) {
+                                public nameable get(Registry registry, API apii) {
                                     var parent = registry.enumSets.get(type_extends);
                                     if (parent == null)
                                         throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
                                     return switch (parent.type) {
                                         case "bitmask" ->
-                                                new enumBitmask(type_name, "bitmask", type_finalNumber, parent, api);
+                                                new enumBitmask(type_name, "bitmask", type_finalNumber, type_longBitwidth, parent, api);
                                         case "enum" -> new enumEnum(type_name, "enum", type_finalNumber, parent, api);
                                         default -> // "constants"
                                                 throw new IllegalStateException("Not implemented! '" + parent.type + "' for enum " + type_name); //ase "constants"
@@ -1092,29 +1454,57 @@ public class VkXML extends Tools{
                     }
                     return;
                 }
-                enums.add(new featureRequire.namedAddition(type_name) {
+//                IO.println(type_name);
+                final var type_value = type.getAttribute("value");
+                if(type.hasAttribute("alias") || type_value.isBlank()) { //Lone enum alias
+                    enums.add(new featureRequire.namedAddition(type_name) { //TODO
 
-                    @Override
-                    public Object get(Registry registry, API api) {
-                        if(!registry.enums.containsKey(type_name))
-                            throw new IllegalStateException("Enum " + type_name + " not found!");
-                        return registry.enums.get(type_name);
-                    }
-                });
+                        @Override
+                        public nameable get(Registry registry, API api) {
+//                            if(type_name.equals("VK_LUID_SIZE_KHR")) {
+//                                IO.println("TETETE " + type.getAttribute("alias") + " " + registry.enums.containsKey(type_name));
+//                                Thread.dumpStack();
+//                            }
+                            if (!registry.enums.containsKey(type_name)) //If enum does not extend set and is not predefined within vulkan
+//                            return extractEnums()
+                                //Sometimes, the alias misses. eg. VK_LUID_SIZE_KHR
+                                if(type.hasAttribute("alias"))
+                                    return new Enum.EnumAlias<>(type.getAttribute("alias"), null, type_name, "Object", null, EnumSet.of(api));
+
+                            //                            throw new IllegalStateException("Enum " + type_name + " not found!");
+                            return registry.enums.get(type_name);
+                        }
+                    });
+                } else {
+//                    if(type_value.isBlank()) {
+////                        IO.println(String.format("Warning, lone constants Enum %s has no value!", type_name));
+//                    }else
+                    enums.add(new featureRequire.namedAddition(type_name) { //TODO
+
+                        @Override
+                        public nameable get(Registry registry, API api) {
+                            if (!registry.enums.containsKey(type_name)) //If enum does not extend set and is not predefined within vulkan
+                                //                            return extractEnums()
+                                return new enumConstants(name, "constants", "Object", type_value, null, EnumSet.of(api));
+                            //                            throw new IllegalStateException("Enum " + type_name + " not found!");
+                            return registry.enums.get(type_name);
+                        }
+                    });
+                }
             }, "enum");
             forEveryChildElement(require, (type)->{
                 final var type_name = requireAttr(type, "name");
                 commands.add(new featureRequire.namedAddition(type_name) {
 
                     @Override
-                    public Object get(Registry registry, API api) {
+                    public nameable get(Registry registry, API api) {
                         if(!registry.commands.containsKey(new apiName(type_name, api)))
                             throw new IllegalStateException("Element " + type_name + " not found!");
                         return registry.commands.get(new apiName(type_name, api));
                     }
                 });
             }, "command");
-            modifications.add(new featureRequire(enums, commands, types, comment));
+            modifications.add(new featureRequire(enums, commands, types, comment, depends));
         }, "require");
         forEveryChildElement(feature, (deprecate)->{
             final var comment = deprecate.getAttribute("comment");
@@ -1299,7 +1689,8 @@ public class VkXML extends Tools{
                         return;
                     }
                     final var vbitPos = parseInt(en.hasAttribute("value") ? en.getAttribute("value") : requireAttr(en, "bitpos"));
-                    values.put(vname, new enumBitmask(vname, "bitmask", vbitPos, res_enums, api));
+                    final var vlongBitwidth = en.hasAttribute("bitwidth") && en.getAttribute("bitwidth").contentEquals("64");
+                    values.put(vname, new enumBitmask(vname, "bitmask", vbitPos, vlongBitwidth, res_enums, api));
                 }, "enum");
             }
             case "constants" -> {
@@ -1413,7 +1804,7 @@ public class VkXML extends Tools{
             final var type = traverse(param, "type").getTextContent();
             final var name = traverse(param, "name").getTextContent();
             final var text = getTextContentWith(param, "name", "type", "enum");
-            final var pr = new CommandImpl.Param(type, name, text, parseAPI(node));
+            final var pr = new CommandImpl.Param(type, name, text, parseAPI(param));
             pr.optional = optional;
             params.add(pr);
         }, "param");

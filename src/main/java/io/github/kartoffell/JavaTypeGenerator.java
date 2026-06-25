@@ -5,8 +5,13 @@ package io.github.kartoffell;
 
 //TODO add support for classes as handles (sometimes, objects need to store additional info)
 
+//TODO fix alignment of type vs pointer (eg. CString), since classes may be both (depending if size is there) And fix allocation functions generated to include alignment!
+
+
+
 import io.github.kartoffell.objs.InterfaceFile;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
 public class JavaTypeGenerator {
@@ -24,69 +29,74 @@ public class JavaTypeGenerator {
         }
     };
 
-    static void main() {
-        //char** test ->
-//        test("size_t test");
-//        test("char* test");
-//        test("char** test");
-//        test("char*** test");
-//        test("char**** test");
-        test("void test");
-        test("void* test");
-        test("void** ppData");
-//        test("void*** test");
-//        IO.println("####");
-//        test("test test");
-//        test("test* test");
-//        test("test** test");
-//        test("test*** test");
-//        IO.println("####");
-//        test("opaqueTest test");
-//        test("opaqueTest* test");
-//        test("opaqueTest** test");
-//        test("opaqueTest*** test");
-    }
+//    static void main() {
+//        //char** test ->
+////        test("size_t test");
+////        test("char* test");
+////        test("char** test");
+////        test("char*** test");
+////        test("char**** test");
+//        test("void test");
+//        test("void* test");
+//        test("void** ppData");
+////        test("void*** test");
+////        IO.println("####");
+////        test("test test");
+////        test("test* test");
+////        test("test** test");
+////        test("test*** test");
+////        IO.println("####");
+////        test("opaqueTest test");
+////        test("opaqueTest* test");
+////        test("opaqueTest** test");
+////        test("opaqueTest*** test");
+//    }
 
-    static void test(String in) {
-        final var resolver = new ContextInfoProvider() {
-            @Override
-            public String getSize(String name) {
-                if(name.equalsIgnoreCase("test"))
-                    return "SIZE";
-                else if(name.equalsIgnoreCase("opaqueTest"))
-                    return "";
-                return null;
-            }
-
-            @Override
-            public String getMemberOffset(String struct, String offset) {
-                return "0";
-            }
-
-            @Override
-            public String resolveName(String n) {
-                return n;
-            }
-
-            @Override
-            public String resolveConstant(String n) {
-                return n;
-            }
-        };
-        {
-            IO.println(in + " " + CTypeParser.parse(in).type);
-            final var javaType = parse(CTypeParser.parse(in).type, resolver);
-            IO.println(javaType + " " + javaType.getClass());
-            if(javaType.isVoid()) {
-                IO.println("->VOID");
-            } else {
-                IO.println("-> " + javaType.getJavaType());
-                IO.println(javaType.store("memory", "OFFSET", javaType.fromJava("javaThingy")));
-                IO.println(javaType.toJava(javaType.get("memory", "OFFSET")));
-            }
-            IO.println("-----");
-        }
-    }
+//    static void test(String in) {
+//        final var resolver = new ContextInfoProvider() {
+//            @Override
+//            public String getSize(String name) {
+//                if(name.equalsIgnoreCase("test"))
+//                    return "SIZE";
+//                else if(name.equalsIgnoreCase("opaqueTest"))
+//                    return "";
+//                return null;
+//            }
+//
+//            @Override
+//            public String getAlignment(String name) {
+//                return "";
+//            }
+//
+////            @Override
+////            public String getMemberOffset(String struct, String offset) {
+////                return "0";
+////            }
+//
+//            @Override
+//            public String resolveName(String n) {
+//                return n;
+//            }
+//
+//            @Override
+//            public String resolveConstant(String n) {
+//                return n;
+//            }
+//        };
+//        {
+//            IO.println(in + " " + CTypeParser.parse(in).type);
+//            final var javaType = parse(CTypeParser.parse(in).type, resolver, false);
+//            IO.println(javaType + " " + javaType.getClass());
+//            if(javaType.isVoid()) {
+//                IO.println("->VOID");
+//            } else {
+//                IO.println("-> " + javaType.getJavaType());
+//                IO.println(javaType.store("memory", "OFFSET", javaType.fromJava("javaThingy")));
+//                IO.println(javaType.toJava(javaType.get("memory", "OFFSET")));
+//            }
+//            IO.println("-----");
+//        }
+//    }
 
 
     //Some kind of memorysegment (address to location)
@@ -103,20 +113,20 @@ public class JavaTypeGenerator {
     //A 1D Graph representing a c type and it's correspondance to java types
     public interface JavaType {
         default String getJavaType() {
-            throw new UnsupportedOperationException(String.valueOf(this.getClass()));
+            throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         default String getRawType() {
             if(isVoid())
                 return "void";
-            throw new UnsupportedOperationException(String.valueOf(this.getClass()));
+            throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         //Converts from raw (memorysegment, int, double) to java
         default String toJava(String raw) {
-            throw new UnsupportedOperationException(String.valueOf(this.getClass()));
+            throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         //Converts from java to Memory
         default String fromJava(String java) {
-            throw new UnsupportedOperationException(String.valueOf(this.getClass()));
+            throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         //        //Prework (eg. storing variable) when converting to java
 //        default String toJavaPreWork() {
@@ -128,11 +138,11 @@ public class JavaTypeGenerator {
 //        }
         //Stores memory to a MemorySegment
         default String store(String memoryName, String memoryOffset, String rawName) {
-            throw new UnsupportedOperationException(String.valueOf(this.getClass()));
+            throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         //Returns memory from a memorySegment
         default String get(String memoryName, String memoryOffset) {
-            throw new UnsupportedOperationException(String.valueOf(this.getClass()));
+            throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         default boolean isSettable() {
             return true;
@@ -171,19 +181,37 @@ public class JavaTypeGenerator {
             return false;
         }
 
+        /**
+         * Returns the byte size of this type as an java expression. Generally, this should be platform-independant.
+         */
         default String getByteSize() {
-            return "ValueLayout.ADDRESS.byteSize()";
+            return "(int)ValueLayout.ADDRESS.byteSize()";
+        }
+
+        /**
+         * Returns the byte alignment of this type as an java expression. Generally, this should be platform-independant.
+         * Note that, by default, this is equal to the byte size ("natural alignment").
+         */
+        default String getByteAlignment() {
+            return "(int)ValueLayout.ADDRESS.byteAlignment()";
         }
     }
     public interface ContextInfoProvider {
 
+        record allocationRequirements(String size, String alignment, boolean opaque) {
+
+        }
+
         /**
          * Returns the runtime-size of the struct as some valid java integer, an blank string if it's an opaque handle, or null if the type is unknown
          */
-        String getSize(String name);
+        allocationRequirements getSize(String name);
 
-        String getMemberOffset(String struct, String offset);
+//        String getMemberOffset(String struct, String offset);
 
+        /**
+         * Returns the resolved name (eg. mapping types to other types), an blank string if it's an opaque handle, or null if the type is unknown (then mapped to VOID)
+         */
         String resolveName(String n);
 
         String resolveConstant(String n);
@@ -208,6 +236,10 @@ public class JavaTypeGenerator {
             return false;
         }
 
+        default String getFullQualifier(String classname) {
+            return classname;
+        }
+
     }
 
     //Represents ANY type directly (eg. single element, arrays, a pointer)
@@ -229,6 +261,9 @@ public class JavaTypeGenerator {
         @Override
         public String getByteSize() {
             return inner.getByteSize()+"*"+size;
+        }
+        public String getByteAlignment() {
+            return inner.getByteAlignment();
         }
     }
 
@@ -265,12 +300,12 @@ public class JavaTypeGenerator {
 
         @Override
         public String fromJava(String java) {
-            return java;
+            return String.format("%s==null?MemorySegment.NULL:%s", java, java);
         }
 
         @Override
         public String toJava(String raw) {
-            return raw;
+            return String.format("%s.address()==0L?null:%s", raw, raw);
         }
 
         @Override
@@ -353,6 +388,9 @@ public class JavaTypeGenerator {
                 default -> throw new IllegalStateException("Unexpected value: " + type);
             };
         }
+        public String getByteAlignment() {
+            return getByteSize();
+        }
     }
 
     public static class CStringLeafType extends LeafType {
@@ -383,7 +421,7 @@ public class JavaTypeGenerator {
 
         @Override
         public String toJava(String raw) {
-            return String.format("%s.equals(MemorySegment.NULL)?null:CString.wrap(%s)", raw, raw);
+            return String.format("%s.address()==0L?null:CString.wrap(%s)", raw, raw);
         }
         @Override
         public String store(String memoryName, String memoryOffset, String rawName) {
@@ -402,8 +440,17 @@ public class JavaTypeGenerator {
         @Override
         public String getByteSize() {
             if(size == null)
-                throw new IllegalStateException("Size is unknown of " + this);
+                return "(int)ValueLayout.ADDRESS.byteSize()";
+//                throw new IllegalStateException("Size is unknown of " + this);
             return size;
+        }
+        public String getByteAlignment() {
+            return size == null ? "(int)ValueLayout.ADDRESS.byteAlignment()" : "1";
+        }
+
+        @Override
+        public boolean isSettable() {
+            return size == null;
         }
     }
 
@@ -444,15 +491,16 @@ public class JavaTypeGenerator {
     }
 
     public static class StructLeafType extends LeafType {
-        final String type, sizeof;
+        final String type, sizeof, alignmentof;
         final ContextInfoProvider provider;
         final boolean simple;
 
-        public StructLeafType(String type, String sizeof, ContextInfoProvider provider) {
-            this.type = type;
+        public StructLeafType(String type, String sizeof, String alignmentof, ContextInfoProvider provider) {
+            this.type = provider.getFullQualifier(type);
             this.sizeof = sizeof;
             this.provider = provider;
             this.simple = provider.isSimpleStruct(type);
+            this.alignmentof = alignmentof;
         }
 
         @Override
@@ -480,7 +528,7 @@ public class JavaTypeGenerator {
 
         @Override
         public String toJava(String raw) {
-            return String.format("(%s.equals(MemorySegment.NULL)?null:%s)", raw, provider.elementConstructor(getJavaType(), raw));
+            return String.format("(%s.address()==0L?null:%s)", raw, provider.elementConstructor(getJavaType(), raw));
         }
 //        @Override
 //        public String store(String memoryName, String memoryOffset, String rawName) {
@@ -500,8 +548,15 @@ public class JavaTypeGenerator {
         @Override
         public String getByteSize() {
             if(sizeof == null)
-                throw new IllegalStateException("Size is unknown of " + this);
+                return "(int)ValueLayout.ADDRESS.byteSize()";
+//                throw new IllegalStateException("Size is unknown of " + this);
             return sizeof;
+        }
+        public String getByteAlignment() {
+            if(alignmentof == null)
+                return "(int)ValueLayout.ADDRESS.byteAlignment()";
+//                throw new IllegalStateException("Size is unknown of " + this);
+            return alignmentof;
         }
     }
 
@@ -510,7 +565,10 @@ public class JavaTypeGenerator {
         final ContextInfoProvider provider;
 
         public OpaquePointerLeafType(String type, ContextInfoProvider provider) {
-            this.type = type;
+            if(provider != null)
+                this.type = provider.getFullQualifier(type);
+            else
+                this.type = type;
             this.provider = provider;
         }
 
@@ -533,7 +591,7 @@ public class JavaTypeGenerator {
 
         @Override
         public String toJava(String raw) {
-            return String.format("(%s.equals(MemorySegment.NULL)?null:%s)", raw, provider.elementConstructor(getJavaType(), raw));
+            return String.format("(%s.address()==0L?null:%s)", raw, provider.elementConstructor(getJavaType(), raw));
         }
         @Override
         public String store(String memoryName, String memoryOffset, String rawName) {
@@ -578,8 +636,8 @@ public class JavaTypeGenerator {
         @Override
         public String toJava(String raw) {
             if(type.equalsIgnoreCase("byte"))
-                return String.format("(%s.equals(MemorySegment.NULL)?null:%s.asByteBuffer())", raw, raw);
-            return String.format("(%s.equals(MemorySegment.NULL)?null:%s.asByteBuffer().as%s())", raw, raw, getJavaType());
+                return String.format("(%s.address()==0L?null:%s.asByteBuffer())", raw, raw);
+            return String.format("(%s.address()==0L?null:%s.asByteBuffer().as%s())", raw, raw, getJavaType());
         }
         @Override
         public String store(String memoryName, String memoryOffset, String rawName) {
@@ -603,7 +661,8 @@ public class JavaTypeGenerator {
         @Override
         public String getByteSize() {
             if(size == null)
-                throw new IllegalStateException("Size is unknown of " + this);
+                return "(int)ValueLayout.ADDRESS.byteSize()";
+//                throw new IllegalStateException("Size is unknown of " + this);
             return switch (type) {
                 case "boolean", "byte" -> "1";
                 case "char", "short" -> "2";
@@ -611,6 +670,18 @@ public class JavaTypeGenerator {
                 case "long", "double" -> "8";
                 default -> throw new IllegalStateException("Unexpected value: " + type);
             }+"*"+size;
+        }
+        public String getByteAlignment() {
+            if(size == null)
+                return "(int)ValueLayout.ADDRESS.byteAlignment()";
+//                throw new IllegalStateException("Size is unknown of " + this);
+            return switch (type) {
+                case "boolean", "byte" -> "1";
+                case "char", "short" -> "2";
+                case "int", "float" -> "4";
+                case "long", "double" -> "8";
+                default -> throw new IllegalStateException("Unexpected value: " + type);
+            };
         }
     }
 
@@ -643,7 +714,7 @@ public class JavaTypeGenerator {
         @Override
         public String toJava(String raw) {
             final var nm = "v"+this.hashCode();
-            return String.format("(%s.equals(MemorySegment.NULL)?null:ElementBuffer.wrap(%s, %s, (%s)->%s))", raw, raw, type.sizeof, nm, type.toJava(nm));
+            return String.format("(%s.address()==0L?null:ElementBuffer.wrap(%s, %s, (%s)->%s))", raw, raw, type.sizeof, nm, type.toJava(nm));
         }
         @Override
         public String store(String memoryName, String memoryOffset, String rawName) {
@@ -665,8 +736,16 @@ public class JavaTypeGenerator {
         @Override
         public String getByteSize() {
             if (size == null)
-                throw new IllegalStateException("Size is unknown of " + this);
+                return "(int)ValueLayout.ADDRESS.byteSize()";
+//                throw new IllegalStateException("Size is unknown of " + this);
             return type.getByteSize()+"*"+size;
+        }
+        @Override
+        public String getByteAlignment() {
+            if (size == null)
+                return "(int)ValueLayout.ADDRESS.byteAlignment()";
+//                throw new IllegalStateException("Size is unknown of " + this);
+            return type.getByteSize();
         }
     }
 
@@ -698,7 +777,7 @@ public class JavaTypeGenerator {
         @Override
         public String toJava(String raw) {
             final var nm = "v"+this.hashCode();
-            return String.format("(%s.equals(MemorySegment.NULL)?null:PointerBuffer.wrap(%s, (%s)->%s))", raw, raw, nm, type.toJava(nm));
+            return String.format("(%s.address()==0L?null:PointerBuffer.wrap(%s, (%s)->%s))", raw, raw, nm, type.toJava(nm));
         }
         @Override
         public String store(String memoryName, String memoryOffset, String rawName) {
@@ -720,17 +799,27 @@ public class JavaTypeGenerator {
         @Override
         public String getByteSize() {
             if (size == null)
-                throw new IllegalStateException("Size is unknown of " + this);
+                return "(int)ValueLayout.ADDRESS.byteSize()";
+//                throw new IllegalStateException("Size is unknown of " + this);
             return type.getByteSize()+"*"+size;
+        }
+        @Override
+        public String getByteAlignment() {
+            if (size == null)
+                return "(int)ValueLayout.ADDRESS.byteAlignment()";
+//                throw new IllegalStateException("Size is unknown of " + this);
+            return type.getByteSize();
         }
     }
 
 
-    public static JavaType parse(CTypeParser.CTypeNode type, ContextInfoProvider provider) {
+    public static JavaType parse(CTypeParser.CTypeNode type, ContextInfoProvider provider, boolean requireNonVoid) {
         //Primary step is in the CTypeParser -> //BufferType, ElementType and ArrayType
         var d =  parse_secondary(type, provider);
         d = parse_ternary(d, provider);
         d = apply_proxy(d, provider);
+        if(d == VOID && requireNonVoid)
+            throw new IllegalStateException(String.format("Couldn't parse %s! Returned void where non-void is required!", type));
         return d;
     }
 
@@ -849,20 +938,66 @@ public class JavaTypeGenerator {
 
     //Returns either an element, a BufferType
     static LeafType parseLeaf(String name, ContextInfoProvider provider) {
-        final var prim = parseToJavaPrimitive(provider.resolveName(name));
-        if(prim != null) {
-            return new PrimitiveLeafType(prim);
-        }
-        final var siz = provider.getSize(name);
-        if(siz != null) {
-            if(siz.isBlank()) {
-                return new OpaquePointerLeafType(provider.resolveName(name), provider);
+        final var rname = provider.resolveName(name);
+        if(rname != null) {
+            if(rname.isBlank())
+                return new VariableSizePrimitiveLeafType();
+            final var prim = parseToJavaPrimitive(rname);
+            if (prim != null) {
+                return new PrimitiveLeafType(prim);
             }
-            return new StructLeafType(provider.resolveName(name), siz, provider);
+            if (rname.equalsIgnoreCase("size_t"))
+                return new VariableSizePrimitiveLeafType();
+            if (rname.equalsIgnoreCase("void"))
+                return VOID;
+            final var siz = provider.getSize(rname);
+            if (siz != null) {
+                if (siz.opaque) {
+                    return new OpaquePointerLeafType(rname, provider);
+                }
+                return new StructLeafType(rname, siz.size, siz.alignment, provider);
+            }
         }
-        if(name.equalsIgnoreCase("size_t"))
-            return new VariableSizePrimitiveLeafType();
         return VOID; //Returns unspecific leaf type (eg void)
+    }
+
+    public static String bestMatchJavaPrimitive(String value) {
+        if(value.startsWith("\""))
+            return "String";
+        if(value.startsWith("0x")) {
+            value = value.substring(2);
+            try {
+                Integer.parseInt(value, 16);
+                return "int";
+            } catch (NumberFormatException _) {}
+            try {
+                Long.parseLong(value, 16);
+                return "long";
+            } catch (NumberFormatException _) {}
+        }
+        if(value.startsWith("0b")) {
+            value = value.substring(2);
+            try {
+                Integer.parseInt(value, 2);
+                return "int";
+            } catch (NumberFormatException _) {}
+            try {
+                Long.parseLong(value, 2);
+                return "long";
+            } catch (NumberFormatException _) {}
+        }
+        try {
+            Integer.parseInt(value);
+            return "int";
+        } catch (NumberFormatException _) {}
+        try {
+            Long.parseLong(value);
+            return "long";
+        } catch (NumberFormatException _) {}
+        if(value.endsWith("f") || value.endsWith("F")) {
+            return "float";
+        }
+        return "Object"; //Autoboxing
     }
 
     //This function also currently includes some primitives that are impossible to reach here at this point in time if the CType parser does not support multi-word types.

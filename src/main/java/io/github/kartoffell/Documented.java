@@ -14,6 +14,11 @@ public class Documented {
     public void setDocumentation(String documentation) {
         this.documentation = documentation;
     }
+    public void addDocumentation(String documentation) {
+        if(this.documentation == null)
+            this.documentation = "";
+        this.documentation += "\n"+documentation;
+    }
 
     public String getDocumentation() {
         return documentation;
