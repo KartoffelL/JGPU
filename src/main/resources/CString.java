@@ -24,10 +24,10 @@ public class CString implements Element<CString>, CharSequence {
             return new CString(segment);
         final var seg = segment.reinterpret(Long.MAX_VALUE);
         int indx = 0;
-        while (seg.get(ValueLayout.JAVA_BYTE, indx) != 0x00) {
+        while (seg.get(ValueLayout.JAVA_BYTE, indx) != 0x00) { //Should seg-fault on invalid strings!
             indx++;
         }
-        return new CString(segment.reinterpret(indx));
+        return new CString(segment.reinterpret(indx+1));
     }
 
     /**

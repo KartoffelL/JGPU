@@ -1,1 +1,1 @@
-rootProject.name = "JGPU"
+rootProject.name = "JavaBindingsGenTool"

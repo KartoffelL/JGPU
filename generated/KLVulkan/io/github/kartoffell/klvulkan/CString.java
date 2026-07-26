@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 // The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 // THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 /**
- * A c-style representation of a null-terminated ascii string.
+ * A c-style representation of a null-terminated, usually constant, ascii string.
  */
 public class CString implements Element<CString>, CharSequence {
 
@@ -24,10 +24,10 @@ public class CString implements Element<CString>, CharSequence {
             return new CString(segment);
         final var seg = segment.reinterpret(Long.MAX_VALUE);
         int indx = 0;
-        while (seg.get(ValueLayout.JAVA_BYTE, indx) != 0x00) {
+        while (seg.get(ValueLayout.JAVA_BYTE, indx) != 0x00) { //Should seg-fault on invalid strings!
             indx++;
         }
-        return new CString(segment.reinterpret(indx));
+        return new CString(segment.reinterpret(indx+1));
     }
 
     /**
@@ -107,6 +107,12 @@ public class CString implements Element<CString>, CharSequence {
 //        }
 //        throw new IllegalStateException();
 //    }
+
+
+    @Override
+    public String asString() {
+        return '"'+toString()+'"';
+    }
 
     @Override
     public String toString() {

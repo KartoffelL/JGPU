@@ -2,7 +2,6 @@ package io.github.kartoffell.vulkangen;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.EXTDepthClampZeroOne;
 import org.w3c.dom.Element;
 import org.xml.sax.SAXException;
 
@@ -18,7 +17,6 @@ import java.net.URISyntaxException;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.BinaryOperator;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -99,6 +97,7 @@ public class VkXML extends Tools{
 
     public interface nameable {
         String name();
+        String comment();
     }
 
     public interface resolvable<T extends nameable> extends nameable{
@@ -110,15 +109,22 @@ public class VkXML extends Tools{
             private final String dest;
             private final String name;
             private final EnumSet<API> api;
-            public CommandAlias(String dest, String name, EnumSet<API> api) {
+            private String comment;
+            public CommandAlias(String dest, String name, EnumSet<API> api, String comment) {
                 this.dest = dest;
                 this.name = name;
                 this.api = api;
+                this.comment = comment;
             }
 
             @Override
             public String name() {
                 return name;
+            }
+
+            @Override
+            public String comment() {
+                return comment;
             }
 
             @Override
@@ -175,6 +181,7 @@ public class VkXML extends Tools{
                 return text;
             }
         }
+        public String comment;
         public Proto proto;
         public List<Param> params;
         public List<String> successCodes;
@@ -200,6 +207,11 @@ public class VkXML extends Tools{
         @Override
         public String name() {
             return proto.name;
+        }
+
+        @Override
+        public String comment() {
+            return comment;
         }
 
         @Override
@@ -242,16 +254,23 @@ public class VkXML extends Tools{
             private final String name;
             private final String category;
             private final EnumSet<API> api;
-            public TypeAlias(String dest, String name, String category, EnumSet<API> api) {
+            private final String comment;
+            public TypeAlias(String dest, String name, String category, EnumSet<API> api, String comment) {
                 this.dest = dest;
                 this.name = name;
                 this.category = category;
                 this.api = api;
+                this.comment = comment;
             }
 
             @Override
             public String name() {
                 return name;
+            }
+
+            @Override
+            public String comment() {
+                return comment;
             }
 
             @Override
@@ -295,25 +314,25 @@ public class VkXML extends Tools{
         }
     }
 
-    public record TypeBitmask (String name, String type, String category, String require, EnumSet<API> api) implements TypedType{}
-    public record TypeEnum (String name, String category, EnumSet<API> api) implements TypedType{
+    public record TypeBitmask (String name, String type, String category, String require, EnumSet<API> api, String comment) implements TypedType{}
+    public record TypeEnum (String name, String category, EnumSet<API> api, String comment) implements TypedType{
         @Override
         public String type() {
             return "uint32_t";
         }
     }
-    public record TypeStruct (String name, String category, Struct struct, EnumSet<API> api) implements Type{}
-    public record TypeUnion (String name, String category, Struct struct, EnumSet<API> api) implements Type{}
-    public record TypeFuncPointer (String name, String category, Command cmd, EnumSet<API> api) implements Type{}
-    public record TypeHandle (String name, String type, String category, String require, EnumSet<API> api, String parent) implements Type{}
-    public record TypeBaseType (String name, String type, String category, EnumSet<API> api) implements TypedType{}
-    public record GenericHandle (String name, String category, EnumSet<API> api) implements Type{}
+    public record TypeStruct (String name, String category, Struct struct, EnumSet<API> api, String comment) implements Type{}
+    public record TypeUnion (String name, String category, Struct struct, EnumSet<API> api, String comment) implements Type{}
+    public record TypeFuncPointer (String name, String category, Command cmd, EnumSet<API> api, String comment) implements Type{}
+    public record TypeHandle (String name, String type, String category, String require, EnumSet<API> api, String parent, String comment) implements Type{}
+    public record TypeBaseType (String name, String type, String category, EnumSet<API> api, String comment) implements TypedType{}
+    public record GenericHandle (String name, String category, EnumSet<API> api, String comment) implements Type{}
 
 
 
     public static class Enums {
-        public Map<String, Enum<?>> values; //Just initialisation values, should not be used
-        public String name, type;
+        Map<String, Enum<?>> values; //Just initialisation values, should not be used
+        public String name, type, comment;
     }
 
     public interface Enum<T> extends resolvable<Enum<T>>, Comparable<T> {
@@ -328,13 +347,15 @@ public class VkXML extends Tools{
             private final String type;
             private final Enums parent;
             private final EnumSet<API> api;
-            public EnumAlias(String dest, String destEnum, String name, String type, Enums parent, EnumSet<API> api) {
+            private final String comment;
+            public EnumAlias(String dest, String destEnum, String name, String type, Enums parent, EnumSet<API> api, String comment) {
                 this.dest = dest;
                 this.destEnum = destEnum;
                 this.parent = parent;
                 this.name = name;
                 this.type = type;
                 this.api = api;
+                this.comment = comment;
                 if(dest.equalsIgnoreCase(name))
                     throw new IllegalStateException();
             }
@@ -342,6 +363,11 @@ public class VkXML extends Tools{
             @Override
             public String name() {
                 return name;
+            }
+
+            @Override
+            public String comment() {
+                return comment;
             }
 
             @Override
@@ -405,7 +431,7 @@ public class VkXML extends Tools{
         }
     }
 
-    public record enumEnum(String name, String type, int value, Enums parent, EnumSet<API> api) implements Enum<enumEnum> {public Enum<enumEnum> resolve(FeatureSet set) {return this;}
+    public record enumEnum(String name, String type, int value, Enums parent, EnumSet<API> api, String comment) implements Enum<enumEnum> {public Enum<enumEnum> resolve(FeatureSet set) {return this;}
 
         @Override
         public int compareTo(enumEnum o) {
@@ -413,7 +439,7 @@ public class VkXML extends Tools{
         }
     }
 
-    public record enumBitmask(String name, String type, int bitpos, boolean longBits, Enums parent, EnumSet<API> api) implements Enum<enumBitmask>  {public Enum<enumBitmask> resolve(FeatureSet set) {return this;}
+    public record enumBitmask(String name, String type, int bitpos, boolean longBits, Enums parent, EnumSet<API> api, String comment) implements Enum<enumBitmask>  {public Enum<enumBitmask> resolve(FeatureSet set) {return this;}
 
         @Override
         public int compareTo(enumBitmask o) {
@@ -421,7 +447,7 @@ public class VkXML extends Tools{
         }
     }
 
-    public record enumConstants(String name, String type, String valueType, String value, Enums parent, EnumSet<API> api) implements Enum<enumConstants>  {public Enum<enumConstants> resolve(FeatureSet set) {
+    public record enumConstants(String name, String type, String valueType, String value, Enums parent, EnumSet<API> api, String comment) implements Enum<enumConstants>  {public Enum<enumConstants> resolve(FeatureSet set) {
 //        if(name.equalsIgnoreCase("VK_LUID_SIZE"))
 //            IO.println("tetatata " + name + " " + this);
         return this;}
@@ -443,7 +469,7 @@ public class VkXML extends Tools{
             String name;
             int bits;
             String numericFormat;
-//"BOOL" - boolean integer values where 0 is false, and non-zero is true.
+            //"BOOL" - boolean integer values where 0 is false, and non-zero is true.
 //
 //"SFIXED5" - signed fractional integer values that get converted to floating-point in the range [-1024,1023.96875]
 //
@@ -588,7 +614,7 @@ public class VkXML extends Tools{
             this.set = set;
             return set;
         }
-//        public boolean hasSimpleDependencies(Registry registry) {
+        //        public boolean hasSimpleDependencies(Registry registry) {
 //            return true;
 //        }
         protected abstract FeatureSetProvider resolveDepenency(String name, Registry registry);
@@ -1232,6 +1258,11 @@ public class VkXML extends Tools{
         final var eEnumSets = new HashMap<String, Enums>();
         forEveryChildElement(registry, (enums)->{
             final var e = extractEnums(enums);
+            for(final var d : e.values.keySet())
+                if(eEnums.containsKey(d))
+                    throw new IllegalStateException("Already present enum value: " + d);
+            if(eEnumSets.containsKey(e.name))
+                throw new IllegalStateException("Already present enum set: " + e.name);
             eEnums.putAll(e.values);
             eEnumSets.put(e.name, e);
         }, "enums");
@@ -1382,7 +1413,13 @@ public class VkXML extends Tools{
             final var commands = new ArrayList<FeatureSetElement>();
             forEveryChildElement(require, (type)->{
                 final var type_name = requireAttr(type, "name");
+                final var type_comment = type.getAttribute("comment");
                 types.add(new featureRequire.namedAddition(type_name) {
+
+                    @Override
+                    public String comment() {
+                        return type_comment;
+                    }
 
                     @Override
                     public nameable get(Registry registry, API api) {
@@ -1393,108 +1430,19 @@ public class VkXML extends Tools{
                     }
                 });
             }, "type");
-            forEveryChildElement(require, (type)->{ //TODO enums extensions may also add new enums?!
-                final EnumSet<API> api = parseAPI(type);
-                final var type_name = requireAttr(type, "name");
-                if(type.hasAttribute("extends")) { //TODO enums extensions may also add new enums?! ///########################################
-                    final var type_extends = requireAttr(type, "extends");
-                    if(type.hasAttribute("alias")) { //This is getting wild here
-                        final var type_alias = type.getAttribute("alias");
-                        enums.add(new featureRequire.namedAddition(type_name) {
-
-                            @Override
-                            public nameable get(Registry registry, API apii) {
-                                var parent = registry.enumSets.get(type_extends);
-                                if (parent == null)
-                                    throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
-                                return new Enum.EnumAlias<>(type_alias, type_extends, type_name, null, parent, api);
-                            }
-                        });
-                    } else {
-                        if (type.hasAttribute("bitpos")) {
-                            final var type_bitpos = parseInt(requireAttr(type, "bitpos"));
-                            final var type_longBitwidth = type.hasAttribute("bitwidth") && type.getAttribute("bitwidth").contentEquals("64");
-                            enums.add(new featureRequire.namedAddition(type_name) {
-
-                                @Override
-                                public nameable get(Registry registry, API apii) {
-                                    var parent = registry.enumSets.get(type_extends);
-                                    if (parent == null)
-                                        throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
-                                    return new enumBitmask(type_name, "bitmask", type_bitpos, type_longBitwidth, parent, api);
-                                }
-                            });
-                        } else {
-                            final int type_finalNumber;
-                            if(type.hasAttribute("value")) {
-                                type_finalNumber = parseInt(type.getAttribute("value"));
-                            } else {
-                                final var type_extnumber = extNumber != -1 ? extNumber : parseInt(requireAttr(type, "extnumber"));
-                                final var type_offset = parseInt(requireAttr(type, "offset"));
-                                type_finalNumber = 1000000000 + (type_extnumber - 1) * 1000 + type_offset;
-                            }
-                            final var type_longBitwidth = type.hasAttribute("bitwidth") && type.getAttribute("bitwidth").contentEquals("64");
-                            enums.add(new featureRequire.namedAddition(type_name) {
-
-                                @Override
-                                public nameable get(Registry registry, API apii) {
-                                    var parent = registry.enumSets.get(type_extends);
-                                    if (parent == null)
-                                        throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
-                                    return switch (parent.type) {
-                                        case "bitmask" ->
-                                                new enumBitmask(type_name, "bitmask", type_finalNumber, type_longBitwidth, parent, api);
-                                        case "enum" -> new enumEnum(type_name, "enum", type_finalNumber, parent, api);
-                                        default -> // "constants"
-                                                throw new IllegalStateException("Not implemented! '" + parent.type + "' for enum " + type_name); //ase "constants"
-                                    };
-                                }
-                            });
-                        }
-                    }
-                    return;
-                }
-//                IO.println(type_name);
-                final var type_value = type.getAttribute("value");
-                if(type.hasAttribute("alias") || type_value.isBlank()) { //Lone enum alias
-                    enums.add(new featureRequire.namedAddition(type_name) { //TODO
-
-                        @Override
-                        public nameable get(Registry registry, API api) {
-//                            if(type_name.equals("VK_LUID_SIZE_KHR")) {
-//                                IO.println("TETETE " + type.getAttribute("alias") + " " + registry.enums.containsKey(type_name));
-//                                Thread.dumpStack();
-//                            }
-                            if (!registry.enums.containsKey(type_name)) //If enum does not extend set and is not predefined within vulkan
-//                            return extractEnums()
-                                //Sometimes, the alias misses. eg. VK_LUID_SIZE_KHR
-                                if(type.hasAttribute("alias"))
-                                    return new Enum.EnumAlias<>(type.getAttribute("alias"), null, type_name, "Object", null, EnumSet.of(api));
-
-                            //                            throw new IllegalStateException("Enum " + type_name + " not found!");
-                            return registry.enums.get(type_name);
-                        }
-                    });
-                } else {
-//                    if(type_value.isBlank()) {
-////                        IO.println(String.format("Warning, lone constants Enum %s has no value!", type_name));
-//                    }else
-                    enums.add(new featureRequire.namedAddition(type_name) { //TODO
-
-                        @Override
-                        public nameable get(Registry registry, API api) {
-                            if (!registry.enums.containsKey(type_name)) //If enum does not extend set and is not predefined within vulkan
-                                //                            return extractEnums()
-                                return new enumConstants(name, "constants", "Object", type_value, null, EnumSet.of(api));
-                            //                            throw new IllegalStateException("Enum " + type_name + " not found!");
-                            return registry.enums.get(type_name);
-                        }
-                    });
-                }
+            forEveryChildElement(require, (type)->{
+                final var extractedEnum = extractLoneEnum(type, extNumber);
+                enums.add(extractedEnum);
             }, "enum");
             forEveryChildElement(require, (type)->{
                 final var type_name = requireAttr(type, "name");
+                final var type_comment = type.getAttribute("comment");
                 commands.add(new featureRequire.namedAddition(type_name) {
+
+                    @Override
+                    public String comment() {
+                        return type_comment;
+                    }
 
                     @Override
                     public nameable get(Registry registry, API api) {
@@ -1549,6 +1497,142 @@ public class VkXML extends Tools{
             }, "command");
             modifications.add(new featureRemove(comment, reasonlink, enums, commands, types));
         }, "remove");
+    }
+
+    protected featureRequire.namedAddition extractLoneEnum(Element type, int extNumber) { //TODO enums extensions may also add new enums?!
+        final EnumSet<API> api = parseAPI(type);
+        final var type_name = requireAttr(type, "name");
+        final var type_comment = type.getAttribute("comment");
+        //Explicitly extending other enums
+        if(type.hasAttribute("extends")) { //TODO enums extensions may also add new enums?! ///########################################
+            final var type_extends = requireAttr(type, "extends");
+            if(type.hasAttribute("alias")) { //This is getting wild here
+                final var type_alias = type.getAttribute("alias");
+
+                return new featureRequire.namedAddition(type_name) {
+
+                    @Override
+                    public String comment() {
+                        return type_comment;
+                    }
+
+                    @Override
+                    public nameable get(Registry registry, API apii) {
+                        var parent = registry.enumSets.get(type_extends);
+                        if (parent == null)
+                            throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
+                        return new Enum.EnumAlias<>(type_alias, type_extends, type_name, null, parent, api, type_comment);
+                    }
+                };
+            } else {
+                if (type.hasAttribute("bitpos")) {
+                    final var type_bitpos = parseInt(requireAttr(type, "bitpos"));
+                    final var type_longBitwidth = type.hasAttribute("bitwidth") && type.getAttribute("bitwidth").contentEquals("64");
+                    return new featureRequire.namedAddition(type_name) {
+
+                        @Override
+                        public String comment() {
+                            return type_comment;
+                        }
+
+                        @Override
+                        public nameable get(Registry registry, API apii) {
+                            var parent = registry.enumSets.get(type_extends);
+                            if (parent == null)
+                                throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
+                            return new enumBitmask(type_name, "bitmask", type_bitpos, type_longBitwidth, parent, api, type_comment);
+                        }
+                    };
+                } else {
+                    final int type_finalNumber;
+                    if(type.hasAttribute("value")) {
+                        type_finalNumber = parseInt(type.getAttribute("value"));
+                    } else {
+                        final var type_extnumber = extNumber != -1 ? extNumber : parseInt(requireAttr(type, "extnumber"));
+                        final var type_offset = parseInt(requireAttr(type, "offset"));
+                        type_finalNumber = 1000000000 + (type_extnumber - 1) * 1000 + type_offset;
+                    }
+                    final var type_longBitwidth = type.hasAttribute("bitwidth") && type.getAttribute("bitwidth").contentEquals("64");
+                    return new featureRequire.namedAddition(type_name) {
+
+                        @Override
+                        public String comment() {
+                            return type_comment;
+                        }
+
+                        @Override
+                        public nameable get(Registry registry, API apii) {
+                            var parent = registry.enumSets.get(type_extends);
+                            if (parent == null)
+                                throw new IllegalStateException("Enum " + type_extends + " not found to extend " + type_name);
+                            return switch (parent.type) {
+                                case "bitmask" ->
+                                        new enumBitmask(type_name, "bitmask", type_finalNumber, type_longBitwidth, parent, api, type_comment);
+                                case "enum" -> new enumEnum(type_name, "enum", type_finalNumber, parent, api, type_comment);
+                                default -> // "constants"
+                                        throw new IllegalStateException("Not implemented! '" + parent.type + "' for enum " + type_name); //Case "constants"
+                            };
+                        }
+                    };
+                }
+            }
+        }
+
+
+
+//                IO.println(type_name);
+        final var type_value = type.getAttribute("value");
+        final var type_bitpos = type.getAttribute("bitpos");
+        boolean hasNoValue = type_bitpos.isBlank() && type_value.isBlank();
+        if(type.hasAttribute("alias") || hasNoValue) { //Lone enum alias
+            return new featureRequire.namedAddition(type_name) {
+
+                @Override
+                public String comment() {
+                    return type_comment;
+                }
+
+                @Override
+                public nameable get(Registry registry, API api) {
+//                            if(type_name.equals("VK_LUID_SIZE_KHR")) {
+//                                IO.println("TETETE " + type.getAttribute("alias") + " " + registry.enums.containsKey(type_name));
+//                                Thread.dumpStack();
+//                            }
+                    if (!registry.enums.containsKey(type_name)) //If enum does not extend set and is not predefined within vulkan
+//                            return extractEnums()
+                        //Sometimes, the alias misses. eg. VK_LUID_SIZE_KHR
+                        if(type.hasAttribute("alias"))
+                            return new Enum.EnumAlias<>(type.getAttribute("alias"), null, type_name, "Object", null, EnumSet.of(api), type_comment);
+
+//                                                throw new IllegalStateException("Enum " + type_name + " not found!");
+                    final var res = registry.enums.get(type_name);
+//                    if(res == this)
+//                        throw new IllegalStateException("Enum points to itself and cannot be resolved: " + type_name + " " + type);
+                    return res;
+                }
+            };
+        } else { //If the given enum has a value and is not an alias (is actual implementation)
+//                    if(type_value.isBlank()) {
+////                        IO.println(String.format("Warning, lone constants Enum %s has no value!", type_name));
+//                    }else
+            return new featureRequire.namedAddition(type_name) { //TODO
+
+                @Override
+                public String comment() {
+                    return type_comment;
+                }
+
+                @Override
+                public nameable get(Registry registry, API api) {
+                    if (!registry.enums.containsKey(type_name)) //If enum does not extend set and is not predefined within vulkan
+                        //                            return extractEnums()
+                        //Assume it is some kind of constant
+                        return new enumConstants(name, "constants", "Object", type_value, null, EnumSet.of(api), type_comment);
+                    //                            throw new IllegalStateException("Enum " + type_name + " not found!");
+                    return registry.enums.get(type_name);
+                }
+            };
+        }
     }
 
     protected Map<String, SpirVCapability> extractSpirVCapabilities(Element spirvcapabilities) {
@@ -1663,68 +1747,92 @@ public class VkXML extends Tools{
 
 
     protected Enums extractEnums(Element enums) {
-        String type = requireAttr(enums, "type");
+        String type = requireAttr(enums, "type"); //Type is not strict (there might be bitmask enums inside a normal enum set)
         String name = requireAttr(enums, "name");
+        String comment = enums.getAttribute("comment");
         final var values = new HashMap<String, Enum<?>>();
         final var res_enums = new Enums();
-        switch (type) {
-            case "enum" -> {
-                forEveryChildElement(enums, (en)->{
+
+        //Populate values with the enum values
+        forEveryChildElement(enums, (en)->{
+//            final var vname = requireAttr(en, "name");
+//            final EnumSet<API> api = parseAPI(en);
+//            if(en.hasAttribute("alias")) {
+//                values.put(vname, new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "enum", res_enums, api));
+//                return;
+//            }
+//            final var vvalue = parseInt(requireAttr(en, "value"));
+//            values.put(vname, new enumEnum(vname, "enum", vvalue, res_enums, api));
+//            final var res = extractLoneEnum(en, 0);
+            //Evaluate enum type
+            final String type_comment = en.getAttribute("comment");
+            final String enumType;
+            if(en.hasAttribute("bitpos"))
+                enumType = "bitmask";
+            else if(en.hasAttribute("value") && type.equalsIgnoreCase("bitmask"))
+                enumType = "enum";
+            else
+                enumType = type;
+
+            final var res = switch (enumType) {
+                case "enum" -> {
                     final var vname = requireAttr(en, "name");
                     final EnumSet<API> api = parseAPI(en);
                     if(en.hasAttribute("alias")) {
-                        values.put(vname, new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "enum", res_enums, api));
-                        return;
+                        yield new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "enum", res_enums, api, type_comment);
                     }
                     final var vvalue = parseInt(requireAttr(en, "value"));
-                    values.put(vname, new enumEnum(vname, "enum", vvalue, res_enums, api));
-                }, "enum");
-            }
-            case "bitmask" -> {
-                forEveryChildElement(enums, (en)->{
+                    yield new enumEnum(vname, "enum", vvalue, res_enums, api, type_comment);
+                }
+                case "bitmask" -> {
                     final var vname = requireAttr(en, "name");
                     final EnumSet<API> api = parseAPI(en);
                     if(en.hasAttribute("alias")) {
-                        values.put(vname, new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "bitmask", res_enums, api));
-                        return;
+                        yield new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "bitmask", res_enums, api, type_comment);
                     }
-                    final var vbitPos = parseInt(en.hasAttribute("value") ? en.getAttribute("value") : requireAttr(en, "bitpos"));
+                    final var vbitPos = parseInt(requireAttr(en, "bitpos"));
                     final var vlongBitwidth = en.hasAttribute("bitwidth") && en.getAttribute("bitwidth").contentEquals("64");
-                    values.put(vname, new enumBitmask(vname, "bitmask", vbitPos, vlongBitwidth, res_enums, api));
-                }, "enum");
-            }
-            case "constants" -> {
-                forEveryChildElement(enums, (en)->{
+                    yield new enumBitmask(vname, "bitmask", vbitPos, vlongBitwidth, res_enums, api, type_comment);
+                }
+                case "constants" -> {
                     final var vname = requireAttr(en, "name");
                     final EnumSet<API> api = parseAPI(en);
                     if(en.hasAttribute("alias")) {
-                        values.put(vname, new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "constants", res_enums, api));
-                        return;
+                        yield new Enum.EnumAlias<>(en.getAttribute("alias"), name, vname, "constants", res_enums, api, type_comment);
                     }
                     final var vtype = requireAttr(en, "type");
                     final var vvalue = requireAttr(en, "value");
-                    values.put(vname, new enumConstants(vname, "constants", vtype, vvalue, res_enums, api));
-                }, "enum");
-            }
-            default -> {
-                IO.println("Unknown enums type " + type);
-            }
-        }
+                    yield new enumConstants(vname, "constants", vtype, vvalue, res_enums, api, type_comment);
+                }
+                default -> {
+                    throw new IllegalStateException("Unknown enums type " + type);
+                }
+            };
+
+            if(values.containsKey(res.name()))
+                throw new IllegalStateException("Already present: " + res.name());
+            values.put(res.name(), res);
+        }, "enum");
+
+//        switch (type) {
+//        }
         res_enums.values = values;
         res_enums.name = name;
         res_enums.type = type;
+        res_enums.comment = comment;
         return res_enums;
     }
 
     protected Map<String, Type> extractTypes(Element types) {
         HashMap<String, Type> res_types = new HashMap<>();
         forEveryChildElement(types, (typeE)->{
+            final var type_comment = typeE.getAttribute("comment");
             final var category = typeE.getAttribute("category");
             final var api = parseAPI(typeE);
             if(category.isBlank()) {
                 if(typeE.hasAttribute("name")) {
                     final var name = typeE.getAttribute("name");
-                    res_types.put(name, new GenericHandle(name, null, api));
+                    res_types.put(name, new GenericHandle(name, null, api, type_comment));
                     return;
                 }
                 IO.println("Ignoring Type " + typeE);
@@ -1733,49 +1841,49 @@ public class VkXML extends Tools{
             var alias = typeE.getAttribute("alias");
             if(!alias.isBlank()) {
                 var alias_Name = typeE.getAttribute("name");
-                res_types.put(alias_Name, new Type.TypeAlias(alias, alias_Name, category, api));
+                res_types.put(alias_Name, new Type.TypeAlias(alias, alias_Name, category, api, type_comment));
             } else {
                 switch (category) {
                     case "bitmask" -> {
                         final var type = traverse(typeE, "type").getTextContent();
                         final var name = traverse(typeE, "name").getTextContent();
                         final var require = typeE.getAttribute("require");
-                        res_types.put(name, new TypeBitmask(name, type, category, require, api));
+                        res_types.put(name, new TypeBitmask(name, type, category, require, api, type_comment));
                     }
                     case "struct" -> {
                         final var struct = parseStruct(typeE);
                         final var name = struct.name;
-                        res_types.put(name, new TypeStruct(name, category, struct, api));
+                        res_types.put(name, new TypeStruct(name, category, struct, api, type_comment));
                     }
                     case "union" -> {
                         final var struct = parseStruct(typeE);
                         final var name = struct.name;
-                        res_types.put(name, new TypeUnion(name, category, struct, api));
+                        res_types.put(name, new TypeUnion(name, category, struct, api, type_comment));
                     }
                     case "funcpointer" -> {
                         final var cmd = parseCommand(typeE);
                         final var name = cmd.name();
-                        res_types.put(name, new TypeFuncPointer(name, category, cmd, api));
+                        res_types.put(name, new TypeFuncPointer(name, category, cmd, api, type_comment));
                     }
                     case "enum" -> {
                         final var name = requireAttr(typeE, "name");
-                        res_types.put(name, new TypeEnum(name, category, api));
+                        res_types.put(name, new TypeEnum(name, category, api, type_comment));
                     }
                     case "handle" -> {
                         final var type = traverse(typeE, "type").getTextContent();
                         final var name = traverse(typeE, "name").getTextContent();
                         final var require = typeE.getAttribute("require");
                         final var parent = typeE.getAttribute("parent");
-                        res_types.put(name, new TypeHandle(name, type, category, require, api, parent));
+                        res_types.put(name, new TypeHandle(name, type, category, require, api, parent, type_comment));
                     }
                     case "basetype" -> {
                         final var type = traverseOptional(typeE, "type");
                         final var name = traverse(typeE, "name").getTextContent();
-                        res_types.put(name, new TypeBaseType(name, type == null ? "" : type.getTextContent(), category, api));
+                        res_types.put(name, new TypeBaseType(name, type == null ? "" : type.getTextContent(), category, api, type_comment));
                     }
                     case "include", "define" -> {
                         final var name = typeE.hasAttribute("name") ? typeE.getAttribute("name"):traverse(typeE, "name").getTextContent();
-                        res_types.put(name, new GenericHandle(name, category, api));
+                        res_types.put(name, new GenericHandle(name, category, api, type_comment));
                     }
                     default -> {
                         IO.println("Unknown type category " + category);
@@ -1792,7 +1900,7 @@ public class VkXML extends Tools{
             final var alias = requireAttr(node, "alias");
             final var name = requireAttr(node, "name");
             final var api = parseAPI(node);
-            return new Command.CommandAlias(alias, name, api);
+            return new Command.CommandAlias(alias, name, api, node.getAttribute("comment"));
         }
         final var proto = traverse(node, "proto");
         final var proto_type = traverse(proto, "type").getTextContent();
@@ -1821,6 +1929,7 @@ public class VkXML extends Tools{
         cmd.queues = new ArrayList<>(List.of(node.getAttribute("queues").split(",")));
         cmd.queues.removeIf(String::isBlank);
         cmd.tasks = node.getAttribute("tasks");
+        cmd.comment = node.getAttribute("comment");
         return cmd;
     }
 

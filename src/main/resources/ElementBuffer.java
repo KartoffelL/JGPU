@@ -20,7 +20,253 @@ import java.util.function.Function;
 public class ElementBuffer<T> implements List<T>, Element<T> {
 
 
-    protected final MemorySegment address;
+    public class GrowingElementBuffer extends ElementBuffer<T> {
+        protected Arena scope;
+//        private boolean baked = false;
+        public GrowingElementBuffer(Arena scope) {
+            final var buffer = ElementBuffer.this;
+            if(!buffer.isFiniteCapacity())
+                throw new IllegalArgumentException("Buffer has to have finite capacity!");
+            if(scope == null)
+                scope = Arena.ofAuto();
+            final var nw = scope.allocate(buffer.address.byteSize(), 8);
+            nw.copyFrom(buffer.address);
+            super(buffer.producer, buffer.elementSize, nw);
+            this.scope = scope;
+        }
+        public ElementBuffer<T> bake() {
+//            if(baked)
+//                throw new IllegalStateException();
+//            baked = true;
+            return this;
+        }
+
+        public void increaseSize(int count) {
+            ensureSize(capacity+count);
+        }
+
+        public void ensureSize(int size) {
+//            if(baked)
+//                throw new IllegalStateException();
+            long oldSize = address.byteSize()/elementSize;
+            if(oldSize < size) {
+                final var a = address;
+                long nwSize = size+(oldSize>>1);
+                address = scope.allocate(nwSize * elementSize, 8);
+                cache = new Object[Math.toIntExact(nwSize)];
+                address.copyFrom(a);
+            }
+            capacity = size;
+        }
+
+        public Arena getScope() {
+//            if(baked)
+//                throw new IllegalStateException();
+            return scope;
+        }
+    }
+
+//    public static class ElementBufferList<T> implements List<T> {
+//        protected Arena scope;
+//        private ElementBuffer<T> buffer;
+//        private int size = 0;
+//        public ElementBufferList(ElementBuffer<T> buffer, Arena scope) {
+//            if(scope == null)
+//                scope = Arena.ofAuto();
+//            if(!buffer.isFiniteCapacity())
+//                throw new IllegalArgumentException();
+//            this.scope = scope;
+//            this.buffer = buffer;
+//            this.size = buffer.capacity;
+//        }
+//
+//        public ElementBuffer<T> bake() {
+//            buffer.capacity = size;
+//            final var res = buffer;
+//            this.buffer = null;
+//            return res;
+//        }
+//
+//        private void ensureSize(int size) {
+//
+//        }
+//
+//        public Arena getScope() {
+//            return scope;
+//        }
+//
+//        @Override
+//        public int size() {
+//            return size;
+//        }
+//
+//        @Override
+//        public boolean isEmpty() {
+//            return size == 0;
+//        }
+//
+//        @Override
+//        public boolean contains(Object o) {
+//            return buffer.contains(o);
+//        }
+//
+//        @Override
+//        public Iterator<T> iterator() {
+//            return new Iterator<T>() {
+//                int pos = 0;
+//                @Override
+//                public boolean hasNext() {
+//                    return pos < size;
+//                }
+//
+//                @Override
+//                public T next() {
+//                    final var res = get(pos);
+//                    pos++;
+//                    return res;
+//                }
+//
+//                @Override
+//                public void remove() {
+//                    ElementBufferList.this.remove(pos-1);
+//                    pos--;
+//                }
+//            };
+//        }
+//
+//        @Override
+//        public Object[] toArray() {
+//            return buffer.toArray(size);
+//        }
+//
+//        @Override
+//        public <T1> T1[] toArray(T1[] a) {
+//            return buffer.toArray(a);
+//        }
+//
+//        @Override
+//        public boolean add(T t) {
+//            ensureSize(size+1);
+//            set(size-1, t);
+//            return true;
+//        }
+//
+//        @Override
+//        public boolean remove(Object o) {
+//            final int r = indexOf(o);
+//            if(r == -1)
+//                return false;
+//            remove(r);
+//            return true;
+//        }
+//
+//        @Override
+//        public boolean containsAll(Collection<?> c) {
+//            return buffer.containsAll(c);
+//        }
+//
+//        @Override
+//        public boolean addAll(Collection<? extends T> c) {
+//            ensureSize(size+c.size());
+//            for(final var d : c)
+//                add(d);
+//            return true;
+//        }
+//
+//        @Override
+//        public boolean addAll(int index, Collection<? extends T> c) {
+//            ensureSize(size+c.size());
+//            for(final var d : c) {
+//                add(index, d);
+//                index++;
+//            }
+//            return true;
+//        }
+//
+//        @Override
+//        public boolean removeAll(Collection<?> c) {
+//            boolean r = false;
+//            for(final var d : c) {
+//                if(remove(d))
+//                    r = true;
+//            }
+//            return r;
+//        }
+//
+//        @Override
+//        public boolean retainAll(Collection<?> c) {
+//            boolean modified = false;
+//
+//            Iterator<T> it = iterator();
+//            while (it.hasNext()) {
+//                if (!c.contains(it.next())) {
+//                    it.remove();
+//                    modified = true;
+//                }
+//            }
+//
+//            return modified;
+//        }
+//
+//        @Override
+//        public void clear() {
+//            size = 0;
+//        }
+//
+//        @Override
+//        public T get(int index) {
+//            return buffer.get(index);
+//        }
+//
+//        @Override
+//        public T set(int index, T element) {
+//            return buffer.set(index, element);
+//        }
+//
+//        @Override
+//        public void add(int index, T element) {
+//
+//        }
+//
+//        @Override
+//        public T remove(int index) {
+//            final var res = get(index);
+//            if(size == index+1)
+//                size--;
+//            else {
+//                buffer.address
+//            }
+//            return res;
+//        }
+//
+//        @Override
+//        public int indexOf(Object o) {
+//            return 0;
+//        }
+//
+//        @Override
+//        public int lastIndexOf(Object o) {
+//            return 0;
+//        }
+//
+//        @Override
+//        public ListIterator<T> listIterator() {
+//            return null;
+//        }
+//
+//        @Override
+//        public ListIterator<T> listIterator(int index) {
+//            return null;
+//        }
+//
+//        @Override
+//        public List<T> subList(int fromIndex, int toIndex) {
+//            return List.of();
+//        }
+//    }
+
+
+    protected MemorySegment address; //may be modified by subclasses
     protected final Function<MemorySegment, T> producer;
     protected final int elementSize;
     protected int capacity = -1;
@@ -71,6 +317,8 @@ public class ElementBuffer<T> implements List<T>, Element<T> {
      */
     @Override
     public T get(int indx) {
+        if(indx >= capacity && isFixedCapacity())
+            throw new IndexOutOfBoundsException(indx);
         final var v = address.asSlice((long) indx *elementSize, elementSize);
         if(cache != null) {
             if (cache[indx] == null || getAddress(cache[indx]).address() != v.address())
@@ -167,8 +415,12 @@ public class ElementBuffer<T> implements List<T>, Element<T> {
     public Object[] toArray() {
         if(!isFiniteCapacity())
             throw new IllegalStateException("Capacity is not finite!");
-        final var res = new Object[capacity];
-        for(int i = 0; i < capacity; i++) {
+        return toArray(capacity);
+    }
+
+    private Object[] toArray(final int size) {
+        final var res = new Object[size];
+        for(int i = 0; i < size; i++) {
             res[i] = get(i);
         }
         return res;
@@ -271,17 +523,12 @@ public class ElementBuffer<T> implements List<T>, Element<T> {
 
     @Override
     public int size() {
-        return 0;
+        return capacity;
     }
 
     @Override
     public boolean isEmpty() {
-        return false;
-    }
-
-    @Override
-    public boolean contains(Object o) {
-        return false;
+        return capacity==0;
     }
 
     protected MemorySegment getAddress(@Nullable Object value) {
@@ -310,11 +557,15 @@ public class ElementBuffer<T> implements List<T>, Element<T> {
     public @NonNull Iterator<T> iterator() throws IllegalStateException{
         if(!isFiniteCapacity())
             throw new IllegalStateException("Capacity is not finite!");
+        return iterator(getCapacity());
+    }
+
+    private @NonNull Iterator<T> iterator(final int size) {
         return new Iterator<T>() {
             int pos = 0;
             @Override
             public boolean hasNext() {
-                return pos < getCapacity();
+                return pos < size;
             }
 
             @Override
@@ -325,7 +576,6 @@ public class ElementBuffer<T> implements List<T>, Element<T> {
             }
         };
     }
-
 
 
 
@@ -381,6 +631,11 @@ public class ElementBuffer<T> implements List<T>, Element<T> {
 
     @Override
     public List<T> reversed() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean contains(Object o) {
         throw new UnsupportedOperationException();
     }
 

@@ -1,6 +1,7 @@
 package io.github.kartoffell.vulkangen;
 
 import antlr.CLexerBase;
+import com.google.googlejavaformat.java.Formatter;
 import io.github.kartoffell.NameableWritable;
 import io.github.kartoffell.WhitespacedPrintWriter;
 import io.github.kartoffell.objs.ClassFile;
@@ -203,6 +204,9 @@ public class Main extends io.github.kartoffell.Main {
         packages.add("java.nio.*");
         packages.add("java.util.*");
 
+//        final var formatter = new Formatter();
+//        formatter.get
+
         files.forEach((a)->{
             if(a.getBody().getPacket() == null)
                 throw new IllegalStateException("Top level java class has to define packet! " + a);
@@ -210,9 +214,15 @@ public class Main extends io.github.kartoffell.Main {
                 File f = new File("generated/"+libName+"/"+a.getBody().getPacket().replace('.', '/')+"/"+ a.getBody().getName()+".java").getAbsoluteFile();
                 f.getParentFile().mkdirs();
                 f.createNewFile();
-                WhitespacedPrintWriter pw = new WhitespacedPrintWriter(new PrintWriter(new FileWriter(f)));
-                a.write(pw, packages);
-                pw.close();
+                final var bw = new ByteArrayOutputStream();
+                final var bww = new WhitespacedPrintWriter(new PrintWriter(bw));
+                final var wr = new FileWriter(f);
+                a.write(bww, packages);
+                bww.flush();
+                final var raw_result = bw.toString(StandardCharsets.UTF_8);
+//                final var result = formatter.formatSource(raw_result);
+                wr.write(raw_result);
+                wr.close();
             } catch(Exception e) {
 //                throw new RuntimeException(e);
                 IO.println("Failed writing " + a);

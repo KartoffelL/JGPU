@@ -7,6 +7,7 @@ version = "1.0-SNAPSHOT"
 
 val lwjglVersion = "3.4.1"
 val lwjglNatives = "natives-windows"
+val googleJavaFormatVersion = "1.35.0"
 
 repositories {
     mavenCentral()
@@ -37,8 +38,17 @@ dependencies {
 
     implementation ("org.jspecify:jspecify:1.0.0")
 
+    implementation ("com.google.googlejavaformat:google-java-format:$googleJavaFormatVersion")
+
 }
 
 tasks.test {
     useJUnitPlatform()
+    jvmArgs(
+        "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+    "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED")
 }

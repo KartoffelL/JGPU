@@ -13,6 +13,8 @@ import io.github.kartoffell.objs.InterfaceFile;
 
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
+import java.util.Objects;
 
 public class JavaTypeGenerator {
 
@@ -173,6 +175,9 @@ public class JavaTypeGenerator {
                 return "ADDRESS";
             return "JAVA_"+getRawType().toUpperCase();
         }
+        default String toDescriptiveString(String input) {
+            return input;
+        }
         default char toJniSignature() {
             return isVoid() ? 'V' : 'P';
         }
@@ -210,7 +215,7 @@ public class JavaTypeGenerator {
 //        String getMemberOffset(String struct, String offset);
 
         /**
-         * Returns the resolved name (eg. mapping types to other types), an blank string if it's an opaque handle, or null if the type is unknown (then mapped to VOID)
+         * Returns the resolved name (eg. mapping types to other types), an blank string if it's an opaque handle (UnknownPointerType), or null if the type is unknown (then mapped to VOID)
          */
         String resolveName(String n);
 
@@ -281,16 +286,16 @@ public class JavaTypeGenerator {
         }
     }
 
-    public static class UnknownPointerType extends OpaquePointerLeafType {
+    public static class UnknownPointerType extends LeafType {
 //         final JavaType inner; //Inner is not used, since it does not have any usefull info
 
         public UnknownPointerType() {
-            super(null, null);
+
         }
 
         @Override
         public String getJavaType() {
-            return "MemorySegment";
+            return "long";
         }
 
         @Override
@@ -300,17 +305,32 @@ public class JavaTypeGenerator {
 
         @Override
         public String fromJava(String java) {
-            return String.format("%s==null?MemorySegment.NULL:%s", java, java);
+            return String.format("MemorySegment.ofAddress(%s)", java);
         }
 
         @Override
         public String toJava(String raw) {
-            return String.format("%s.address()==0L?null:%s", raw, raw);
+            return String.format("%s.address()", raw);
+        }
+
+        @Override
+        public String store(String memoryName, String memoryOffset, String rawName) {
+            return String.format("%s.set(ValueLayout.ADDRESS, %s, %s)", memoryName, memoryOffset, rawName);
+        }
+
+        @Override
+        public String get(String memoryName, String memoryOffset) {
+            return String.format("%s.get(ValueLayout.ADDRESS, %s)", memoryName, memoryOffset);
         }
 
         @Override
         public String toString() {
-            return String.format("[uP %s]", type);
+            return "[Unknown Pointer]";
+        }
+
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("(Long.toHexString(%s))", input);
         }
     }
 
@@ -388,6 +408,10 @@ public class JavaTypeGenerator {
                 default -> throw new IllegalStateException("Unexpected value: " + type);
             };
         }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("(%s+\"%s\")", input, toJniSignature());
+        }
         public String getByteAlignment() {
             return getByteSize();
         }
@@ -452,6 +476,11 @@ public class JavaTypeGenerator {
         public boolean isSettable() {
             return size == null;
         }
+
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("Element.asString(%s)", input);
+        }
     }
 
     public static class VariableSizePrimitiveLeafType extends LeafType {
@@ -487,6 +516,10 @@ public class JavaTypeGenerator {
         public String get(String memoryName, String memoryOffset) {
             return String.format("%s.get(ValueLayout.ADDRESS, %s)", memoryName, memoryOffset);
 //            return String.format("(ValueLayout.ADDRESS.byteSize() == 4 ? (long)%s.get(ValueLayout.JAVA_INT, %s):%s.get(ValueLayout.JAVA_LONG, %s))", memoryName, memoryOffset, memoryName, memoryOffset);
+        }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("(Long.toString(%s)+\"L\")", input);
         }
     }
 
@@ -558,6 +591,10 @@ public class JavaTypeGenerator {
 //                throw new IllegalStateException("Size is unknown of " + this);
             return alignmentof;
         }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("Element.asString(%s)", input);
+        }
     }
 
     public static class OpaquePointerLeafType extends LeafType {
@@ -602,6 +639,10 @@ public class JavaTypeGenerator {
         public String get(String memoryName, String memoryOffset) {
             return String.format("%s.get(ValueLayout.ADDRESS, %s)", memoryName, memoryOffset);
         }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("Element.asString(%s)", input);
+        }
     }
 
     //Terniary types
@@ -636,8 +677,8 @@ public class JavaTypeGenerator {
         @Override
         public String toJava(String raw) {
             if(type.equalsIgnoreCase("byte"))
-                return String.format("(%s.address()==0L?null:%s.asByteBuffer())", raw, raw);
-            return String.format("(%s.address()==0L?null:%s.asByteBuffer().as%s())", raw, raw, getJavaType());
+                return String.format("(%s.address()==0L?null:%s.asByteBuffer().order(ByteOrder.nativeOrder()))", raw, raw);
+            return String.format("(%s.address()==0L?null:%s.asByteBuffer().order(ByteOrder.nativeOrder()).as%s())", raw, raw, getJavaType());
         }
         @Override
         public String store(String memoryName, String memoryOffset, String rawName) {
@@ -682,6 +723,10 @@ public class JavaTypeGenerator {
                 case "long", "double" -> "8";
                 default -> throw new IllegalStateException("Unexpected value: " + type);
             };
+        }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("Objects.toString(%s)", input);
         }
     }
 
@@ -747,6 +792,10 @@ public class JavaTypeGenerator {
 //                throw new IllegalStateException("Size is unknown of " + this);
             return type.getByteSize();
         }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("Element.asString(%s)", input);
+        }
     }
 
     public static class PointerBufferType extends LeafType {
@@ -810,6 +859,10 @@ public class JavaTypeGenerator {
 //                throw new IllegalStateException("Size is unknown of " + this);
             return type.getByteSize();
         }
+        @Override
+        public String toDescriptiveString(String input) {
+            return String.format("Element.asString(%s)", input);
+        }
     }
 
 
@@ -818,8 +871,11 @@ public class JavaTypeGenerator {
         var d =  parse_secondary(type, provider);
         d = parse_ternary(d, provider);
         d = apply_proxy(d, provider);
-        if(d == VOID && requireNonVoid)
+        if(d == VOID && requireNonVoid) {
+            IO.println(type);
+            IO.println(provider.resolveName(type.toString()));
             throw new IllegalStateException(String.format("Couldn't parse %s! Returned void where non-void is required!", type));
+        }
         return d;
     }
 
@@ -863,9 +919,9 @@ public class JavaTypeGenerator {
                     case CStringLeafType ptr -> {
                         yield new PointerBufferType(ptr, array.size);
                     }
-//                    case UnknownPointerType ptr -> {
-//                        yield new PointerBufferType(ptr.inner, array.size);
-//                    }
+                    case UnknownPointerType ptr -> {
+                        yield new PrimitiveBufferType("int", array.size);
+                    }
                     case PointerBufferType ptr -> {
                         yield new PointerBufferType(ptr, array.size);
                     }
@@ -899,9 +955,9 @@ public class JavaTypeGenerator {
                     case CStringLeafType ptr -> {
                         yield new PointerBufferType(ptr, null);
                     }
-//                    case UnknownPointerType ptr -> {
-//                        yield new PointerBufferType(ptr, null);
-//                    }
+                    case UnknownPointerType ptr -> {
+                        yield new PrimitiveBufferType("int", null);
+                    }
                     case PointerBufferType ptr -> {
                         yield new PointerBufferType(ptr, null);
                     }
@@ -940,12 +996,11 @@ public class JavaTypeGenerator {
     static LeafType parseLeaf(String name, ContextInfoProvider provider) {
         final var rname = provider.resolveName(name);
         if(rname != null) {
-            if(rname.isBlank())
-                return new VariableSizePrimitiveLeafType();
             final var prim = parseToJavaPrimitive(rname);
-            if (prim != null) {
+            if (prim != null)
                 return new PrimitiveLeafType(prim);
-            }
+            if(rname.isBlank())
+                return new UnknownPointerType();
             if (rname.equalsIgnoreCase("size_t"))
                 return new VariableSizePrimitiveLeafType();
             if (rname.equalsIgnoreCase("void"))

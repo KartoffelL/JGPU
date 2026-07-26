@@ -31,10 +31,17 @@ public class WGPUCompilationTest {
         (new Main()).main(new String[] {"-i", "src/test/resources/imgui/dcimgui.h", "-l", "ImGui", "-o", "generatedlibs/imgui.jar", "-wp", '"'+winPath+'"',  "-D", '"'+clangArgs+'"'});
     }
 
+    //Required VM flags
+    //    --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED
+    //--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED
+    //--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED
+    //--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED
+    //--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED
+    //--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
     @Test
     void testVulkanVulkan() throws Exception {
         IO.println("Running VulkanVulkan test...");
-        (new io.github.kartoffell.vulkangen.Main()).main(new String[] { "-o", "generatedlibs/io/github/kartoffell/klvulkan/0.1.0/klvulkan-0.1.0.jar", "-pom", "src/test/resources/klvulkan.pom"});
+        (new io.github.kartoffell.vulkangen.Main()).main(new String[] { "-o", "generatedlibs/io/github/kartoffell/klvulkan/0.2.0/klvulkan-0.2.0.jar", "-pom", "src/test/resources/klvulkan.pom"});
 //        VK13.vkCreateInstance();
 //        IO.println(System.getenv("PATH"));
     }

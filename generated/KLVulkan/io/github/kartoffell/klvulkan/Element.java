@@ -18,8 +18,21 @@ public interface Element<SELF> {
      */
     MemorySegment address();
 
+    /**
+     * {@return this Element as a json-ish string representation.}
+     *
+     * @apiNote This method is rather slow and only intended for debugging purpouses.
+     */
+    default String asString() {
+        return toString();
+    }
+
     static int alignUp(int value, int alignment) {
         return (value + alignment - 1) & -alignment;
+    }
+
+    static String asString(Element<?> element) {
+        return element == null ? "null" : element.asString();
     }
 
 }
