@@ -11,6 +11,11 @@ Also note that, as part of the packing, "gpg" may be invoked.
 Inside io.github.kartoffell.vulkangen.Main many static fields are defined that may be useful (eg. "pack" or "generateJavaDoc").
 io.github.kartoffell.vulkangen.Extractor3.EXTERNAL_DEFINITIONS is a map to resolve specific external types (eg. DWORD) to common c-types.
 
+When wanting to maintain, make sure to check and update all non-generated files (notably io/github/kartoffell/klvulkan/VK.java). You may also want to delete the vk.xml file to 
+redownload it or update VkXML if any bugs appear.
+
+A noteworthy goal is moving away from VkXML and implement it using a more official and optimal vk.xml parser.
+
 ### Files of interest
 
 /io/github/kartoffell/
