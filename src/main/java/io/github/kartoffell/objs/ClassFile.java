@@ -161,8 +161,9 @@ public class ClassFile extends InterfaceFile {
             isStatic = aStatic;
         }
 
-        public void setFinal(boolean aFinal) {
+        public FIELD setFinal(boolean aFinal) {
             isFinal = aFinal;
+            return this;
         }
 
         public Writable<?> getExpression() {

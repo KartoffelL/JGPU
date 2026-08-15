@@ -466,8 +466,8 @@ public class Extractor3 {
                     return a;
                 }
                 final var b = featureSet.registry.types.get(a);  //Sometimes there is no link between types and extensions, so try globally
-                if(a.equals("char"))
-                    IO.println("hehe " + featureSet.get(a) + " " + featureSet.registry.types.get(a));
+//                if(a.equals("char"))
+//                    IO.println("hehe " + featureSet.get(a) + " " + featureSet.registry.types.get(a));
                 if(b != null) {
                     if(b instanceof VkXML.GenericHandle) //Generic Handles (eg. VisualID) should be mapped to pointers. So only primitives should land here
                         return a;
@@ -492,8 +492,8 @@ public class Extractor3 {
                         }
 
                         @Override
-                        public String fromJava(String java) {
-                            return super.fromJava(java)+"?1:0";
+                        public String fromJava(String java, boolean nullable) {
+                            return super.fromJava(java, nullable)+"?1:0";
                         }
 
                         @Override
@@ -597,10 +597,29 @@ public class Extractor3 {
                         switch (element) {
                             case VkXML.CommandImpl cmd -> { //Commands
                                 boolean isStatic = true;
-                                var f = extractCommand(featureState, cmd, deprecation, false, isStatic, featureFile);
+                                boolean promotedToCore = extension.promotedTo.startsWith("VK_VERSION_");
+                                String promotedToName = cmd.name();
+//                                if(!promotedToCore) {
+//                                    registry.extensions.get(extension.promotedTo).get
+//                                    promotedToName = alias.getDest();
+//                                }
+                                //We assume that once commands get promoted to core, they will stay and not be promoted again.
+                                boolean promotionSupport = !(name.equalsIgnoreCase(promotedToName) || extension.promotedTo.isBlank()); //If true, then this function may be aliased to continue support
+                                final var capType = (isInstanceExtension ? "VkCapabilitiesInstance" : "VkCapabilitiesDevice" );
+                                var f = extractCommand(name, featureState, cmd, deprecation, false, isStatic,
+                                        featureFile, promotionSupport && promotedToCore ? promotedToName : null,
+                                        "%s instanceof " + (capType+getFeatureName(extension.promotedTo)));
                                 if(f == null)
                                     break;
                                 featureFile.getFunctionDeclarations().add(f);
+//                                if(promotionSupport) { //We assume commands cannot be promoted to a different capability type (eg from deviceExtension to instanceExtension)
+//                                    var pf = new ClassFile.FUNCTION(name+"_pr", InterfaceFile.MEMBER.of("String"), (wr, _)->{
+//                                        wr.println("return " + (promotedToCore?("%s instanceof " + (capType+getFeatureName(extension.promotedTo))):String.format("%s.extensions().contains(\"%s\")", "%s", extension.promotedTo)));
+//                                    });
+//                                    pf.getModifiers().add("static");
+//                                    pf.getMembers().add(InterfaceFile.MEMBER.of(capType+"VK10", "capabilities"));
+//                                    featureFile.getFunctionDeclarations().add(pf);
+//                                }
                             }
                             case VkXML.Type en -> { //Any type
                                 final var str = en.resolveType(featureSet);
@@ -624,7 +643,7 @@ public class Extractor3 {
                                     files.add(ffl);
                                 }
 //                                else { //Some kind of alias
-//                                    IO.println("ALIAS " + en + " " + str);
+////                                    IO.println("ALIAS " + en + " " + str);
 //                                    final var d = new InterfaceFile("", "");
 //                                    d.setPacket(packetBaseExtensions);
 //                                    d.setName(formatted_name);
@@ -695,6 +714,7 @@ public class Extractor3 {
                     continue;
                 final var error = new ClassFile(packetBaseExtensions, field.getName());
                 error.setDirectParent(new InterfaceFile(packetBase, "VulkanError"), List.of());
+                error.addDocumentation(field.getDocumentation());
                 files.add(new JavaClass<>(error));
                 switches.append(String.format("case %s -> throw new %s();\n", field.expression.get(null), field.getName()));
             }
@@ -759,9 +779,6 @@ public class Extractor3 {
             featureCFile.getImports().add(packetBase+".*");
 //            featureImpl.imports.addAll(f.imports);
         }
-        featureFile.addRecordField("VkCapabilitiesGlobal"+featureName, "capabilities", true).setExpression((wr, _)-> {
-            wr.write(String.format("new %s()", "VkCapabilitiesGlobal"+featureName));
-        });
 
 //        for(var d : brothers) {
 //            featureCFile.getImports().add("static "+packetBase+"."+getFeatureName(d)+".*");
@@ -827,8 +844,8 @@ public class Extractor3 {
                         }
 
                         @Override
-                        public String fromJava(String java) {
-                            return super.fromJava(java)+"?1:0";
+                        public String fromJava(String java, boolean nullable) {
+                            return super.fromJava(java, nullable)+"?1:0";
                         }
 
                         @Override
@@ -871,28 +888,33 @@ public class Extractor3 {
             if(directDependency != null)
                 capabilities_instance.setDirectParent(new InterfaceFile(packetBase, "VkCapabilitiesInstance"+directDependencyName), List.of());
             {
-                if(directDependency == null)
+                if(directDependency == null) {
                     capabilities_instance.addRecordField("MemorySegment", "address", true);
+                    capabilities_instance.addRecordField("Set<String>", "extensions", true);
+                }
                 capabilities_instance.addConstructor((wr, _)->{
                     if(directDependency == null) {
                         wr.println("this.vkGetInstanceProcAddr_ = vkGetInstanceProcAddr;");
                         wr.println("this.address = address;");
+                        wr.println("this.extensions = extensions;");
                     } else {
-                        wr.println("super(vkGetInstanceProcAddr, address);");
+                        wr.println("super(vkGetInstanceProcAddr, address, extensions);");
                     }
-                }, InterfaceFile.MEMBER.of("MethodHandle", "vkGetInstanceProcAddr"), InterfaceFile.MEMBER.of("MemorySegment", "address"));
-                capabilities_instance.addPublicStaticField("Linker", "linker", false).setExpression((wr, _)->{
-                    wr.write("Linker.nativeLinker()");
-                });
-                capabilities_instance.addPublicStaticField("SymbolLookup", "lookup", false).setExpression((wr, _)->{
-                    wr.write("linker.defaultLookup()");
-                });
+                }, InterfaceFile.MEMBER.of("MethodHandle", "vkGetInstanceProcAddr"),
+                        InterfaceFile.MEMBER.of("MemorySegment", "address"), InterfaceFile.MEMBER.of("Set<String>", "extensions"));
+//                capabilities_instance.addPublicStaticField("Linker", "linker", false).setExpression((wr, _)->{
+//                    wr.write("Linker.nativeLinker()");
+//                });
+//                capabilities_instance.addPublicStaticField("SymbolLookup", "lookup", false).setExpression((wr, _)->{
+//                    wr.write("linker.defaultLookup()");
+//                });
+
                 final var lookup = new ClassFile.FUNCTION("lookup", InterfaceFile.MEMBER.of("MethodHandle"), (wr, _)-> {
                     wr.println("try(var arena = Arena.ofConfined()) {");
                     wr.push();
                     wr.println("final var segment = (MemorySegment) vkGetInstanceProcAddr_.invokeExact(address, arena.allocateFrom(name));");
                     wr.println("if(segment.address()==0) throw new IllegalStateException(String.format(\"Method %s not found! %s\", name, descriptor));");
-                    wr.println("return linker.downcallHandle(segment, descriptor);");
+                    wr.println("return Linker.nativeLinker().downcallHandle(segment, descriptor);");
                     wr.pop();
                     wr.println("} catch (Throwable e) {");
                     wr.push();
@@ -909,28 +931,32 @@ public class Extractor3 {
             if(directDependency != null)
                 capabilities_device.setDirectParent(new InterfaceFile(packetBase, "VkCapabilitiesDevice"+directDependencyName), List.of());
             {
-                if(directDependency == null)
+                if(directDependency == null) {
                     capabilities_device.addRecordField("MemorySegment", "address", true);
+                    capabilities_device.addRecordField("Set<String>", "extensions", true);
+                }
                 capabilities_device.addConstructor((wr, _) -> {
                     if(directDependency == null) {
                         wr.println("this.vkGetDeviceProcAddr_ = vkGetDeviceProcAddr;");
                         wr.println("this.address = address;");
+                        wr.println("this.extensions = extensions;");
                     } else {
-                        wr.println("super(vkGetDeviceProcAddr, address);");
+                        wr.println("super(vkGetDeviceProcAddr, address, extensions);");
                     }
-                }, InterfaceFile.MEMBER.of("MethodHandle", "vkGetDeviceProcAddr"), InterfaceFile.MEMBER.of("MemorySegment", "address"));
-                capabilities_device.addPublicStaticField("Linker", "linker", false).setExpression((wr, _)->{
-                    wr.write("Linker.nativeLinker()");
-                });
-                capabilities_device.addPublicStaticField("SymbolLookup", "lookup", false).setExpression((wr, _)->{
-                    wr.write("linker.defaultLookup()");
-                });
+                }, InterfaceFile.MEMBER.of("MethodHandle", "vkGetDeviceProcAddr"),
+                        InterfaceFile.MEMBER.of("MemorySegment", "address"), InterfaceFile.MEMBER.of("Set<String>", "extensions"));
+//                capabilities_device.addPublicStaticField("Linker", "linker", false).setExpression((wr, _)->{
+//                    wr.write("Linker.nativeLinker()");
+//                });
+//                capabilities_device.addPublicStaticField("SymbolLookup", "lookup", false).setExpression((wr, _)->{
+//                    wr.write("linker.defaultLookup()");
+//                });
                 final var lookup = new ClassFile.FUNCTION("lookup", InterfaceFile.MEMBER.of("MethodHandle"), (wr, _)-> {
                     wr.println("try(var arena = Arena.ofConfined()) {");
                     wr.push();
                     wr.println("final var segment = (MemorySegment) vkGetDeviceProcAddr_.invokeExact(address, arena.allocateFrom(name));");
                     wr.println("if(segment.address()==0) throw new IllegalStateException(String.format(\"Method %s not found! %s\", name, descriptor));");
-                    wr.println("return linker.downcallHandle(segment, descriptor);");
+                    wr.println("return Linker.nativeLinker().downcallHandle(segment, descriptor);");
                     wr.pop();
                     wr.println("} catch (Throwable e) {");
                     wr.push();
@@ -951,25 +977,25 @@ public class Extractor3 {
                 f.setFinal(true);
                 capabilities_global.addConstructor((wr, _) -> {
                     if(directDependency == null) {
-                        wr.println("this.vkGetInstanceProcAddr_ = linker.downcallHandle(lookup.findOrThrow(\"vkGetInstanceProcAddr\"), FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));");
+                        wr.println("this.vkGetInstanceProcAddr_ = vkGetInstanceProcAddr;");
                     } else {
-                        wr.println("super();");
+                        wr.println("super(vkGetInstanceProcAddr);");
                     }
-                });
+                }).getMembers().add(InterfaceFile.MEMBER.of("MethodHandle", "vkGetInstanceProcAddr"));
                 if(directDependency == null)
                     capabilities_global.getFields().add(f);
-                capabilities_global.addPublicStaticField("Linker", "linker", false).setExpression((wr, _)->{
-                    wr.write("Linker.nativeLinker()");
-                });
-                capabilities_global.addPublicStaticField("SymbolLookup", "lookup", false).setExpression((wr, _)->{
-                    wr.write("linker.defaultLookup()");
-                });
+//                capabilities_global.addPublicStaticField("Linker", "linker", false).setExpression((wr, _)->{
+//                    wr.write("Linker.nativeLinker()");
+//                });
+//                capabilities_global.addPublicStaticField("SymbolLookup", "lookup", false).setExpression((wr, _)->{
+//                    wr.write("linker.defaultLookup()");
+//                });
                 final var lookup = new ClassFile.FUNCTION("lookup", InterfaceFile.MEMBER.of("MethodHandle"), (wr, _)-> {
                     wr.println("try(var arena = Arena.ofConfined()) {");
                     wr.push();
                     wr.println("final var segment = (MemorySegment) vkGetInstanceProcAddr_.invokeExact(MemorySegment.NULL, arena.allocateFrom(name));");
                     wr.println("if(segment.address()==0) throw new IllegalStateException(String.format(\"Method %s not found! %s\", name, descriptor));");
-                    wr.println("return linker.downcallHandle(segment, descriptor);");
+                    wr.println("return Linker.nativeLinker().downcallHandle(segment, descriptor);");
                     wr.pop();
                     wr.println("} catch (Throwable e) {");
                     wr.push();
@@ -987,10 +1013,20 @@ public class Extractor3 {
             files.add(new JavaClass<>(capabilities_global));
         }
 
+        final var capabilitiesField = featureFile.addRecordField(capabilities_global.getName(), "capabilities", true);
+
         //Auto generated things
-        if(!((VkXML.Feature)featureImpl.feature).number.equals("1.0")) { //Not when it is not first version
+        if(!((VkXML.Feature)featureImpl.feature).number.equals("1.0")) { //Not when it is first version
             generateNewDispatchableHandleVersion(featureState, (VkXML.TypeHandle) registry.types.get("VkInstance"), "VkInstance");
             generateNewDispatchableHandleVersion(featureState, (VkXML.TypeHandle) registry.types.get("VkDevice"), "VkDevice");
+            featureFile.addConstructor((wr, _)->{
+                wr.println("super(capabilities);");
+                wr.println("this.capabilities = capabilities;");
+            }, capabilitiesField);
+        } else {
+            featureFile.addConstructor((wr, _)->{
+                wr.println("this.capabilities = capabilities;");
+            }, capabilitiesField);
         }
 
         featureSet.resolvedElements.entrySet()
@@ -1036,7 +1072,7 @@ public class Extractor3 {
                                             capabilities = capabilities_instance;
                                     }
                                 }
-                                var f = extractCommand(featureState, cmd, deprecation, false, isStatic, capabilities);
+                                var f = extractCommand(formatted_name, featureState, cmd, deprecation, false, isStatic, capabilities, null, null);
                                 if(f == null)
                                     break;
                                 destination.getFunctionDeclarations().add(f);
@@ -1156,9 +1192,9 @@ public class Extractor3 {
 //                            if(parent != null)
 //                wr.println("this.parent = parent;");
                 if(handle.name().equals("VkDevice")) {
-                    wr.println("super(address, parent, new "+capabilities.getType()+"(parent.capabilities().lookup(\"vkGetDeviceProcAddr\", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)), address));");
+                    wr.println("super(address, parent, new "+capabilities.getType()+"(parent.capabilities().lookup(\"vkGetDeviceProcAddr\", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)), address, extensions));");
                 } else if(handle.name().equals("VkInstance")) {
-                    wr.println("super(address, parent, new "+capabilities.getType()+"(parent.capabilities().vkGetInstanceProcAddr_, address));"); //Just copy it.
+                    wr.println("super(address, parent, new "+capabilities.getType()+"(parent.capabilities().vkGetInstanceProcAddr_, address, extensions));"); //Just copy it.
                 }else {
                     if(parent == null)
                         throw new IllegalStateException("Type " + handle.name() + " does not have a parent!");//Generally, only VkInstance does not have a parent!
@@ -1168,6 +1204,8 @@ public class Extractor3 {
             addressG.getMembers().add(InterfaceFile.MEMBER.of("MemorySegment", "address"));
 //                        if(parent != null)
             addressG.getMembers().add(parent);
+            if(handle.name().equals("VkDevice")||handle.name().equals("VkInstance"))
+                addressG.getMembers().add(new InterfaceFile.MEMBER("Set<String>", "extensions"));
             addressG.getModifiers().add("public");
             d.getFunctionDeclarations().add(addressG);
         }
@@ -1186,21 +1224,23 @@ public class Extractor3 {
 //                                                throw new IllegalStateException();
 //                                            addStaticPointerSystem(d, parent, objectParent);
         featureState.postExtraction.add(() ->{ //Constructor function
-            final var constr = new ClassFile.FUNCTION(formatted_handle_name, InterfaceFile.MEMBER.of(formatted_handle_name), (wr, _)->{
-                wr.println(String.format("return new %s(mem, (%s) parent);", formatted_handle_name, parent.getType()));
-            });
-            constr.getMembers().add(InterfaceFile.MEMBER.of("MemorySegment", "mem"));
-            constr.getMembers().add(InterfaceFile.MEMBER.of("Object", "parent"));
-            constr.getModifiers().add("protected");
-            final var res = traceLatestSignificantParent(formatted_handle_name, featureState.featureSet.registry, false);
-            final var tuha = res.getFileName(null);
-            if(tuha == null)
-                featureState.featureFile.getFunctionDeclarations().add(constr);
-            else {
-//                        if(!impl.generatedTypes.containsKey(tuha)) { //Blablabla -> possible values (VkInstance, VkDevice) are always generated in each version!
-//
-//                        }
-                featureState.featureImpl.generatedTypes.get(tuha).getFunctionDeclarations().add(constr);
+            if(!(formatted_handle_name.equalsIgnoreCase("VkDevice")||formatted_handle_name.equalsIgnoreCase("VkInstance"))) {
+                final var constr = new ClassFile.FUNCTION(formatted_handle_name, InterfaceFile.MEMBER.of(formatted_handle_name), (wr, _) -> {
+                    wr.println(String.format("return new %s(mem, (%s) parent);", formatted_handle_name, parent.getType()));
+                });
+                constr.getMembers().add(InterfaceFile.MEMBER.of("MemorySegment", "mem"));
+                constr.getMembers().add(InterfaceFile.MEMBER.of("Object", "parent"));
+                constr.getModifiers().add("protected");
+                final var res = traceLatestSignificantParent(formatted_handle_name, featureState.featureSet.registry, false);
+                final var tuha = res.getFileName(null);
+                if(tuha == null)
+                    featureState.featureFile.getFunctionDeclarations().add(constr);
+                else {
+    //                        if(!impl.generatedTypes.containsKey(tuha)) { //Blablabla -> possible values (VkInstance, VkDevice) are always generated in each version!
+    //
+    //                        }
+                    featureState.featureImpl.generatedTypes.get(tuha).getFunctionDeclarations().add(constr);
+                }
             }
         });
         { //Descriptive String generator
@@ -1276,8 +1316,8 @@ public class Extractor3 {
 //                                .toUpperCase()));
                             wr.println("return ()->mem;");
                         });
-                        all.setDocumentation("Allocates a new " + en.name() + " from the given Arena.");
-                        all.getMembers().add(InterfaceFile.MEMBER.of("Arena", "arena"));
+                        all.setDocumentation("Allocates a new " + en.name() + " from the given StructAllocator.");
+                        all.getMembers().add(InterfaceFile.MEMBER.of("StructAllocator", "arena"));
                         all.getModifiers().add("public");
                         all.getModifiers().add("static");
                         file.getFunctionDeclarations().add(all);
@@ -1286,8 +1326,8 @@ public class Extractor3 {
                         final var all = new ClassFile.FUNCTION("allocateDirect", InterfaceFile.MEMBER.of("ElementBuffer<"+en.name()+">"), (wr, _)->{
                             wr.println(String.format("return ElementBuffer.allocateDirect(arena, count, %s, (mem)->(%s)()->mem);/*Alignment of 8*/", str.name+".SIZEOF_", en.name()));
                         });
-                        all.setDocumentation("Allocates a new ElementBuffer of Element type " + en.name() + " from the given Arena with a capacity of count.");
-                        all.getMembers().add(InterfaceFile.MEMBER.of("Arena", "arena"));
+                        all.setDocumentation("Allocates a new ElementBuffer of Element type " + en.name() + " from the given StructAllocator with a capacity of count.");
+                        all.getMembers().add(InterfaceFile.MEMBER.of("StructAllocator", "arena"));
                         all.getMembers().add(InterfaceFile.MEMBER.of("int", "count"));
                         all.getModifiers().add("public");
                         all.getModifiers().add("static");
@@ -1307,7 +1347,7 @@ public class Extractor3 {
                             wr.println(String.format("final var mem = arena.allocate(%s, %s);", str.name+".SIZEOF_", str.name+".ALIGNMENT__"));
                             wr.println("return ()->mem;");
                         });
-                        all.getMembers().add(InterfaceFile.MEMBER.of("Arena", "arena"));
+                        all.getMembers().add(InterfaceFile.MEMBER.of("StructAllocator", "arena"));
                         all.getModifiers().add("public");
                         all.getModifiers().add("static");
                         file.getFunctionDeclarations().add(all);
@@ -1316,7 +1356,7 @@ public class Extractor3 {
                         final var all = new ClassFile.FUNCTION("allocateDirect", InterfaceFile.MEMBER.of("ElementBuffer<"+en.name()+">"), (wr, _)->{
                             wr.println(String.format("return ElementBuffer.allocateDirect(arena, count, %s, (mem)->(%s)()->mem);/*Alignment of 8*/", str.name+".SIZEOF_", en.name()));
                         });
-                        all.getMembers().add(InterfaceFile.MEMBER.of("Arena", "arena"));
+                        all.getMembers().add(InterfaceFile.MEMBER.of("StructAllocator", "arena"));
                         all.getMembers().add(InterfaceFile.MEMBER.of("int", "count"));
                         all.getModifiers().add("public");
                         all.getModifiers().add("static");
@@ -1332,7 +1372,7 @@ public class Extractor3 {
                     file_.getInterfaces().putAll(file.getInterfaces());
                     file = file_;
                     file_.addRecordField("MemorySegment", "address", true);
-                    var cmm = extractCommand(featureState, en.cmd().resolve(featureState.featureSet), deprecation, removed, true, null);
+                    var cmm = extractCommand(en.name(), featureState, en.cmd().resolve(featureState.featureSet), deprecation, removed, true, null, null, null);
                     assert cmm != null;
                     cmm.getModifiers().add("abstract");
                     cmm.setWritable(null);
@@ -1345,7 +1385,7 @@ public class Extractor3 {
                                 .map((member)-> member.getJavaType().toJava(member.getName()))
                                 .collect(Collectors.joining(", "))+")";
                         if(!cmm.getReturnType().getJavaType().isVoid())
-                            wr.write("return " + cmm.getReturnType().getJavaType().fromJava(methodInvokation));
+                            wr.write("return " + cmm.getReturnType().getJavaType().fromJava(methodInvokation, true));
                         else
                             wr.write(methodInvokation);
                         wr.write(";\n");
@@ -1412,9 +1452,9 @@ public class Extractor3 {
 //                            if(parent != null)
                                     wr.println("this.parent = parent;");
                                     if (en.name().equals("VkDevice")) {
-                                        wr.println("this.capabilities = new " + capabilities.getType() + "(parent.capabilities().lookup(\"vkGetDeviceProcAddr\", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)), this.address);");
+                                        wr.println("this.capabilities = new " + capabilities.getType() + "(parent.capabilities().lookup(\"vkGetDeviceProcAddr\", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)), this.address, extensions);");
                                     } else if (en.name().equals("VkInstance")) {
-                                        wr.println("this.capabilities = new " + capabilities.getType() + "(parent.capabilities().vkGetInstanceProcAddr_, this.address);"); //Just copy it.
+                                        wr.println("this.capabilities = new " + capabilities.getType() + "(parent.capabilities().vkGetInstanceProcAddr_, this.address, extensions);"); //Just copy it.
                                     } else {
                                         if (parent == null)
                                             throw new IllegalStateException("Type " + en.name() + " does not have a parent!");//Generally, only VkInstance does not have a parent!
@@ -1424,6 +1464,8 @@ public class Extractor3 {
                                 addressG.getMembers().add(address);
 //                        if(parent != null)
                                 addressG.getMembers().add(parent);
+                                if(en.name().equals("VkDevice")||en.name().equals("VkInstance"))
+                                    addressG.getMembers().add(new InterfaceFile.MEMBER("Set<String>", "extensions"));
                                 addressG.getModifiers().add("public");
                                 file.getFunctionDeclarations().add(addressG);
                             }
@@ -1473,22 +1515,24 @@ public class Extractor3 {
                     if(!isStatic) {//Do not add dynamic constructor eg. for Extensions, since they have a  static-nature
                         featureState.postExtraction.add(() -> { //Constructor function
                             String nam = finalFile1.getName();
-                            final var constr = new ClassFile.FUNCTION(finalFile1.getName(), InterfaceFile.MEMBER.of(finalFile1.getName()), (wr, _) -> {
-                                assert parent != null;
-                                wr.println(String.format("return new %s(mem, (%s) parent);", nam, parent.getType()));
-                            });
-                            constr.getMembers().add(InterfaceFile.MEMBER.of("MemorySegment", "mem"));
-                            constr.getMembers().add(InterfaceFile.MEMBER.of("Object", "parent"));
-                            constr.getModifiers().add("protected");
-                            final var res = traceLatestSignificantParent(nam, featureState.featureSet.registry, false);
-                            final var tuha = res.getFileName(null);
-                            if (tuha == null)
-                                featureState.featureFile.getFunctionDeclarations().add(constr);
-                            else {
+                            if(!(nam.equalsIgnoreCase("VkDevice")||nam.equalsIgnoreCase("VkInstance"))) {
+                                final var constr = new ClassFile.FUNCTION(finalFile1.getName(), InterfaceFile.MEMBER.of(finalFile1.getName()), (wr, _) -> {
+                                    assert parent != null;
+                                    wr.println(String.format("return new %s(mem, (%s) parent);", nam, parent.getType()));
+                                });
+                                constr.getMembers().add(InterfaceFile.MEMBER.of("MemorySegment", "mem"));
+                                constr.getMembers().add(InterfaceFile.MEMBER.of("Object", "parent"));
+                                constr.getModifiers().add("protected");
+                                final var res = traceLatestSignificantParent(nam, featureState.featureSet.registry, false);
+                                final var tuha = res.getFileName(null);
+                                if (tuha == null)
+                                    featureState.featureFile.getFunctionDeclarations().add(constr);
+                                else {
 //                        if(!impl.generatedTypes.containsKey(tuha)) { //Blablabla -> possible values (VkInstance, VkDevice) are always generated in each version!
 //
 //                        }
-                                featureState.featureImpl.generatedTypes.get(tuha).getFunctionDeclarations().add(constr);
+                                    featureState.featureImpl.generatedTypes.get(tuha).getFunctionDeclarations().add(constr);
+                                }
                             }
                         });
                     } else { //Is static
@@ -1533,7 +1577,7 @@ public class Extractor3 {
             });
             func.getModifiers().add("public");
             func.getModifiers().add("static");
-            func.getMembers().add(InterfaceFile.MEMBER.of("Arena", "arena"));
+            func.getMembers().add(InterfaceFile.MEMBER.of("StructAllocator", "arena"));
             func.getMembers().add(InterfaceFile.MEMBER.of("int", "count"));
             func.getMembers().add(parent);
 //            if(staticCapabilitiesContainer != null)
@@ -1549,7 +1593,7 @@ public class Extractor3 {
             });
             func.getModifiers().add("public");
             func.getModifiers().add("static");
-            func.getMembers().add(InterfaceFile.MEMBER.of("Arena", "arena"));
+            func.getMembers().add(InterfaceFile.MEMBER.of("StructAllocator", "arena"));
             func.getMembers().add(parent);
 //            if(staticCapabilitiesContainer != null)
 //                func.getMembers().add(InterfaceFile.MEMBER.of(staticCapabilitiesContainer, "capabilities"));
@@ -1633,7 +1677,7 @@ public class Extractor3 {
 //                if(name.equals("pName"))
 //                    IO.println("PNAME " + file.getName() + " " + t + " " + includeSetters + " " + t.isSettable());
                 if (includeSetters && t.isSettable()) {
-                    final var storeS = t.store("address()", /*featureState.contextInfoProvider.getMemberOffset(file.getName(), d.name)*/file.getName()+"."+d.name.toUpperCase()+"_", t.fromJava(d.name));
+                    final var storeS = t.store("address()", /*featureState.contextInfoProvider.getMemberOffset(file.getName(), d.name)*/file.getName()+"."+d.name.toUpperCase()+"_", t.fromJava(d.name, d.optional));
                     var func = new InterfaceFile.FUNCTION_DECL(name, InterfaceFile.MEMBER.of(file.getName())) {
                         @Override
                         protected void writeBody(WhitespacedPrintWriter writer) {
@@ -1787,7 +1831,7 @@ public class Extractor3 {
         return f;
     }
 
-    static ClassFile.FUNCTION extractCommand(State featureState, final VkXML.CommandImpl impl, String deprecation, boolean removed, boolean isStatic, ClassFile VkCapabilities) {
+    static ClassFile.FUNCTION extractCommand(String name, State featureState, final VkXML.CommandImpl impl, String deprecation, boolean removed, boolean isStatic, ClassFile VkCapabilities, String aliasName, String aliasCondition) {
         try {
             ClassFile.FUNCTION fnc;
             final var cReturnType = CTypeParser.parse(impl.proto.text).type;
@@ -1805,15 +1849,17 @@ public class Extractor3 {
                 final var handl = new InterfaceFile.MEMBER("MethodHandle", impl.name()+"_");
                 final var rawMembers = impl.params.stream()
                         .filter((param)->param.api.contains(selAPI))
-                        .map(((d)->JavaTypeGenerator.parse(CTypeParser.parse(d.text).type, featureState.contextInfoProvider, true).toRawMember(d.name)))
+                        .map(((d)->JavaTypeGenerator.parse(CTypeParser.parse(d.text).type, featureState.contextInfoProvider, true).toRawMember(d.name).setFinal(d.optional)))
                         .toList();
                 final var cast_capabilities = VkCapabilities != null ? String.format("((%s)capabilities)", VkCapabilities.getName()) : "capabilities";
-                final var listt = new ArrayList<>(rawMembers.stream().map((d) -> String.format("(%s) (%s)", d.getJavaType().getRawType(), d.getJavaType().fromJava(d.getName()))).toList());
-                fnc = new ClassFile.FUNCTION(impl.name(), rmem, (wr, _)->{
+                final var listt = new ArrayList<>(rawMembers.stream().map((d) -> String.format("(%s) (%s)", d.getJavaType().getRawType(), d.getJavaType().fromJava(d.getName(), d.isFinal()))).toList());
+                fnc = new ClassFile.FUNCTION(name, rmem, (wr, _)->{
                     final String nam = ((VkCapabilities != null ? (!VkCapabilities.getName().startsWith("VkCapabilities") ? "this." : cast_capabilities+".") : "")) + handl.getName();
                     wr.println(String.format("if(%s==null) {", nam));
                     wr.push();
-                    wr.println(String.format("%s = capabilities.lookup(\"%s\", %s);", nam, impl.name(), getFunctionDescriptor(rawMembers, returnType.toRawMember(""))));
+                    wr.println(String.format("%s = capabilities.lookup(%s, %s);", nam,
+                            aliasName == null ? ('"'+name+'"') : (String.format("%s ? \"%s\" : \"%s\"", aliasCondition.formatted("capabilities"), aliasName, name)),
+                            getFunctionDescriptor(rawMembers, returnType.toRawMember(""))));
                     wr.pop();
                     wr.println("}");
                     if(!isStatic)
@@ -1979,6 +2025,24 @@ public class Extractor3 {
         formats.getFields().add(ClassFile.FIELD.of("String[]", "spirVImageFormats"));
         formats.getSubClasses().add(component);
         formats.getSubClasses().add(plane);
+        {
+            final var f = new ClassFile.FUNCTION("get", InterfaceFile.MEMBER.of("Formats"), (wr, _)->{
+                wr.println("return switch (value) {");
+                wr.push();
+                registry.formats.forEach((name, _)->{
+                    if(latestFormatEnum.getFieldRec(name) == null)
+                        return;
+                    wr.println(String.format("case %s->%s;", "VK14.VkFormat."+name, name));
+                });
+                wr.println("default->null;");
+                wr.pop();
+                wr.println("};");
+            });
+            f.getMembers().add(InterfaceFile.MEMBER.of("int", "value"));
+            formats.getFunctions().add(f);
+            f.addDocumentation("Returns the format enum for the given value, or null if not present.");
+        }
+        formats.addDocumentation("The Formats enum contains information for most formats known to vulkan.");
         return formats;
     }
 

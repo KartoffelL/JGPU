@@ -23,13 +23,13 @@ public class PointerBuffer<T> extends ElementBuffer<T> {
     //Standard PointerBuffer creation functions
 
     public class PointerList extends PointerBuffer<T> {
-        protected Arena scope;
-        public PointerList(Arena scope) {
+        protected StructAllocator scope;
+        public PointerList(StructAllocator scope) {
             final var buffer = PointerBuffer.this;
             if(!buffer.isFiniteCapacity())
                 throw new IllegalStateException("Buffer has to have finite capacity!");
             if(scope == null)
-                scope = Arena.ofAuto();
+                scope = StructAllocator.ofArena(Arena.ofAuto());
             final var nw = scope.allocate(buffer.address.byteSize(), 8);
             nw.copyFrom(buffer.address);
             super(buffer.producer, buffer.elementSize, nw);
@@ -64,7 +64,7 @@ public class PointerBuffer<T> extends ElementBuffer<T> {
             capacity -= size;
         }
 
-        public Arena getScope() {
+        public StructAllocator getAllocator() {
             return scope;
         }
 
@@ -283,24 +283,25 @@ public class PointerBuffer<T> extends ElementBuffer<T> {
         return new PointerBuffer<T>(producer, (int) ValueLayout.ADDRESS.byteSize(), segment.reinterpret(Long.MAX_VALUE));
     }
     /**
-     * Allocates a new PointerBuffer using the given Arena with an ADDRESS-byte alignment. This PointerBuffer will consist of count-pointers (pointing to null).
-     * @param arena the Arena to use
+     * Allocates a new PointerBuffer using the given StructAllocator with an ADDRESS-byte alignment. This PointerBuffer will consist of count-pointers (pointing to null).
+     * @param arena the StructAllocator to use
      * @param count the capacity of the PointerBuffer
      * @param producer a function that produces Element-classes given some MemorySegment
      * @return a new PointerBuffer
      * @param <T> the Element Type
      */
-    public static <T> PointerBuffer<T> allocateDirect(Arena arena, int count, Function<MemorySegment, T> producer) {
+    public static <T> PointerBuffer<T> allocateDirect(StructAllocator arena, int count, Function<MemorySegment, T> producer) {
         return new PointerBuffer<T>(producer, (int) ValueLayout.ADDRESS.byteSize(), arena.allocate(ValueLayout.ADDRESS, count));
     }
     /**
-     * Allocates a new PointerBuffer using the given Arena with an ADDRESS-byte alignment. This PointerBuffer will be of size values.length and consist of pointers to values, in order.
-     * @param arena the Arena to use
+     * Allocates a new PointerBuffer using the given StructAllocator with an ADDRESS-byte alignment. This PointerBuffer will be of size values.length and consist of pointers to values, in order.
+     * @param arena the StructAllocator to use
      * @param values the values to initialize this PointerBuffer to
      * @return a new PointerBuffer
      * @param <T> the Element Type
      */
-    public static <T> PointerBuffer<T> allocateDirect(Arena arena, T...values) {
+    @SafeVarargs
+    public static <T> PointerBuffer<T> allocateDirect(StructAllocator arena, T...values) {
         final var d =  new PointerBuffer<T>(null, (int) ValueLayout.ADDRESS.byteSize(), arena.allocate(ValueLayout.ADDRESS, values.length));
         for(int i = 0; i < values.length; i++)
             d.set(i, values[i]);

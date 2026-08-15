@@ -139,20 +139,23 @@ public class InterfaceFile extends Documented implements NameableWritable<Object
             return isArray;
         }
 
-        public void setArray(boolean array) {
+        public MEMBER setArray(boolean array) {
             isArray = array;
+            return this;
         }
 
-        public void setPointer(boolean pointer) {
+        public MEMBER setPointer(boolean pointer) {
             isPointer = pointer;
+            return this;
         }
 
         public boolean isFinal() {
             return isFinal;
         }
 
-        public void setFinal(boolean aFinal) {
+        public MEMBER setFinal(boolean aFinal) {
             isFinal = aFinal;
+            return this;
         }
 
         public void setType(String type) {

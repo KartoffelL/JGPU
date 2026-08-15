@@ -41,7 +41,7 @@ public class WGPUCompilationTest {
     @Test
     void testVulkanVulkan() throws Exception {
         IO.println("Running VulkanVulkan test...");
-        (new io.github.kartoffell.vulkangen.Main()).main(new String[] { "-o", "generatedlibs/io/github/kartoffell/klvulkan/0.2.0/klvulkan-0.2.0.jar", "-pom", "src/test/resources/klvulkan.pom"});
+        (new io.github.kartoffell.vulkangen.Main()).main(new String[] { "-o", "generatedlibs/io/github/kartoffell/klvulkan/0.3.0/klvulkan-0.3.0.jar", "-pom", "src/test/resources/klvulkan.pom"});
 //        VK13.vkCreateInstance();
 //        IO.println(System.getenv("PATH"));
     }

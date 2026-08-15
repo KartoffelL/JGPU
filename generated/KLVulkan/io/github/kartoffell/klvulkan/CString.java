@@ -1,8 +1,8 @@
 package io.github.kartoffell.klvulkan;
 
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 // Copyright 2026 Kareem Athamneh
@@ -32,11 +32,11 @@ public class CString implements Element<CString>, CharSequence {
 
     /**
      * Allocates a new empty CString. The size should be non-null, and the resulting CString will be null-terminated.
-     * @param arena the arena to use
+     * @param arena the StructAllocator to use
      * @param size the size
      * @return a new CString
      */
-    public static CString allocateDirect(Arena arena, int size) {
+    public static CString allocateDirect(StructAllocator arena, int size) {
         return new CString(arena.allocate(size));
     }
 
@@ -46,8 +46,21 @@ public class CString implements Element<CString>, CharSequence {
      * @param value the US_ASCII string
      * @return a new CString
      */
-    public static CString allocateDirect(Arena arena, String value) {
+    public static CString allocateDirect(StructAllocator arena, String value) {
         final var b = value.getBytes(StandardCharsets.US_ASCII);
+        final var bb = new byte[b.length+1];
+        System.arraycopy(b, 0, bb, 0, b.length);
+        return new CString(arena.allocateFrom(ValueLayout.JAVA_BYTE, bb));
+    }
+    /**
+     * Allocates a new CString, populating it with the given value. The given String will be represented using the given charset.
+     * @param arena the arena to use
+     * @param value the string
+     * @param charset the charset to use
+     * @return a new CString
+     */
+    public static CString allocateDirect(StructAllocator arena, String value, Charset charset) {
+        final var b = value.getBytes(charset);
         final var bb = new byte[b.length+1];
         System.arraycopy(b, 0, bb, 0, b.length);
         return new CString(arena.allocateFrom(ValueLayout.JAVA_BYTE, bb));

@@ -122,6 +122,10 @@ public class VkXML extends Tools{
                 return name;
             }
 
+            public String getDest() {
+                return dest;
+            }
+
             @Override
             public String comment() {
                 return comment;

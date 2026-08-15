@@ -127,7 +127,7 @@ public class JavaTypeGenerator {
             throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         //Converts from java to Memory
-        default String fromJava(String java) {
+        default String fromJava(String java, boolean nullable) {
             throw new UnsupportedOperationException(String.valueOf(this.getClass()) + ": " + this.toString());
         }
         //        //Prework (eg. storing variable) when converting to java
@@ -304,7 +304,8 @@ public class JavaTypeGenerator {
         }
 
         @Override
-        public String fromJava(String java) {
+        public String fromJava(String java, boolean nullable) {
+            //Nullability ignored here.
             return String.format("MemorySegment.ofAddress(%s)", java);
         }
 
@@ -363,7 +364,7 @@ public class JavaTypeGenerator {
             return type;
         }
         @Override
-        public String fromJava(String java) {
+        public String fromJava(String java, boolean nullable) {
             return java;
         }
 
@@ -438,8 +439,10 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
-            return String.format("%s==null?MemorySegment.NULL:%s.address()", java, java);
+        public String fromJava(String java, boolean nullable) {
+            if(nullable)
+                return String.format("%s==null?MemorySegment.NULL:%s.address()", java, java);
+            return String.format("%s.address()", java);
         }
 
 
@@ -498,7 +501,7 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
+        public String fromJava(String java, boolean nullable) {
             return String.format("MemorySegment.ofAddress(%s)", java);
         }
 
@@ -555,8 +558,10 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
-            return "("+java+"==null?MemorySegment.NULL:"+java+".address()"+")";
+        public String fromJava(String java, boolean nullable) {
+            if(nullable)
+                return "("+java+"==null?MemorySegment.NULL:"+java+".address()"+")";
+            return java+".address()";
         }
 
         @Override
@@ -622,8 +627,10 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
-            return "("+java+"==null?MemorySegment.NULL:"+java+".address()"+")";
+        public String fromJava(String java, boolean nullable) {
+            if(nullable)
+                return "("+java+"==null?MemorySegment.NULL:"+java+".address()"+")";
+            return java+".address()";
         }
 
         @Override
@@ -670,8 +677,10 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
-            return String.format("(%s==null?MemorySegment.NULL:MemorySegment.ofBuffer(%s))", java, java);
+        public String fromJava(String java, boolean nullable) {
+            if(nullable)
+                return String.format("(%s==null?MemorySegment.NULL:MemorySegment.ofBuffer(%s))", java, java);
+            return String.format("MemorySegment.ofBuffer(%s)", java);
         }
 
         @Override
@@ -752,8 +761,10 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
-            return String.format("(%s==null?MemorySegment.NULL:%s.address())", java, java);
+        public String fromJava(String java, boolean nullable) {
+            if(nullable)
+                return String.format("(%s==null?MemorySegment.NULL:%s.address())", java, java);
+            return String.format("%s.address()", java);
         }
 
         @Override
@@ -820,8 +831,10 @@ public class JavaTypeGenerator {
             return "MemorySegment";
         }
         @Override
-        public String fromJava(String java) {
-            return String.format("(%s==null?MemorySegment.NULL:%s.address())", java, java);
+        public String fromJava(String java, boolean nullable) {
+            if(nullable)
+                return String.format("(%s==null?MemorySegment.NULL:%s.address())", java, java);
+            return String.format("%s.address()", java);
         }
         @Override
         public String toJava(String raw) {
